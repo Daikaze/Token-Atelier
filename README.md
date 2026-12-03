@@ -1,5 +1,10 @@
 # Token Atelier
 
+## v0.2.9 — Border Scale
+- Use **Style → Border Scale** (25–100%) to resize the centered ring or custom PNG frame and its clipping window without changing the art zoom, rotation or alignment.
+- Smaller borders leave transparent padding in the same-size PNG; both preview and single/batch exports use the same scale. The no-frame option ignores border scale.
+- Border scale saves with actor/workspace settings, border presets and JSON backups. Existing designs and older presets default to 100%.
+
 ## v0.2.8 — Native responsive Foundry UI
 - Uses Foundry ApplicationV2 native title bar, double-click minimization, and edge resizing.
 - Responsive two-panel preview/settings layout with a square canvas that scales with the window.

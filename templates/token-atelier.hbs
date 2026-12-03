@@ -83,6 +83,11 @@
         </select>
       </div>
       <div class="tka-field">
+        <label for="tka-border-scale">Border Scale <output data-border-scale-value for="tka-border-scale">{{borderScalePercent}}%</output></label>
+        <input id="tka-border-scale" type="range" min="0.25" max="1" step="0.01" data-bind="style.borderScale" data-type="number" title="Resize the frame and clipping area without changing art zoom">
+      </div>
+      <p class="tka-description">25–100%. Shrinks the border and its window; art zoom stays independent. The PNG size stays unchanged.</p>
+      <div class="tka-field">
         <label>Ring color</label>
         <input type="color" data-bind="style.ringColor">
       </div>
@@ -106,7 +111,7 @@
 
     <section class="tka-presets">
       <h3>Border Presets Library <small>(world / GM)</small></h3>
-      <p class="tka-description">Presets save the frame, shape, colors and background. Art, alignment and export options stay untouched.</p>
+      <p class="tka-description">Presets save the frame, border scale, shape, colors and background. Art, alignment and export options stay untouched.</p>
       <div class="tka-field">
         <label>Preset</label>
         <select name="borderPreset">

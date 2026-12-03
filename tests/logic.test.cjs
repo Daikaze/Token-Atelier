@@ -98,10 +98,12 @@ test('Init registers old and new settings, GM-only API, and old actor flag data 
   assert.deepEqual(settings.get('borderPresets'),[]);
   const old=defaultState();
   old.arts=[{id:'oldA',src:'hero.png',label:'Smile',linked:true,tf:{ox:0,oy:0,scale:1,rot:0}}];
+  delete old.style.borderScale;
   old.active='oldA';old.style.ringColor='#aa6600';flags.set('data',copies(old));
   const app=new App(actor);
   assert.equal(app.atelierData.arts[0].id,'oldA');
   assert.equal(app.atelierData.style.ringColor,'#aa6600');
+  assert.equal(app.atelierData.style.borderScale,1);
   gm=false;
   assert.throws(()=>new App(actor),/restricted/);
   assert.equal(await ctx.game.modules.get('token-atelier').api.open(actor),null);
@@ -180,14 +182,18 @@ test('Preset save/apply shares visual style but does not replace actor alignment
   app.element={querySelector:()=>({value:'Celestial Gold'})};
   app.atelierData.style.ringColor='#ffee22';
   app.atelierData.style.ringWidth=7;
+  app.atelierData.style.borderScale=0.6;
   await App.onSavePreset.call(app);
   const preset=settings.get('borderPresets')[0];
   assert.equal(preset.name,'Celestial Gold');
+  assert.equal(preset.style.borderScale,0.6);
   assert.equal(preset.style.folder,undefined);
   app.atelierData.style.ringColor='#ffffff';
   app.atelierData.style.folder='some-new-folder';
   app.atelierData.shared.ox=0.28;
+  app.atelierData.style.borderScale=1;
   await App.onApplyPreset.call(app);
+  assert.equal(app.atelierData.style.borderScale,0.6);
   assert.equal(app.atelierData.style.ringColor,'#ffee22');
   assert.equal(app.atelierData.style.folder,'some-new-folder');
   assert.equal(app.atelierData.shared.ox,0.28);
@@ -372,6 +378,55 @@ test('Bulk upload safely names source files, adds images and does not replace to
   await app._bulkUploadFiles(files);
   assert.equal(app.atelierData.arts.length,saved);
   gm=true;
+});
+
+test('Border scale centers the ring and clipping window without scaling art',()=>{
+  const app = new App(actor);
+  Object.assign(app.atelierData.style,{frame:'ring',mask:'circle',ringWidth:4,borderScale:0.5,bgTransparent:true});
+  const arcs=[],draws=[];
+  const context=createCanvas().getContext();
+  context.arc=(...args)=>arcs.push(args);
+  context.drawImage=(...args)=>draws.push(args);
+  const canvas={width:512,getContext:()=>context};
+  const image={naturalWidth:128,naturalHeight:128};
+  const tf={ox:0,oy:0,scale:1,rot:0};
+  app._draw(canvas,image,tf);
+  assert.deepEqual(arcs[0].slice(0,3),[256,256,128]);
+  assert.ok(Math.abs(arcs[1][2]-122.88)<1e-8);
+  assert.deepEqual(draws[0].slice(1),[-256,-256,512,512]);
+  app.atelierData.style.frame='none';
+  arcs.length=0;app._draw(canvas,image,tf);
+  assert.equal(arcs[0][2],256);
+});
+
+test('Custom frame image and full-canvas clipping mask use matching scaled bounds',()=>{
+  const app=new App(actor);
+  Object.assign(app.atelierData.style,{frame:'custom',borderScale:0.5,bgTransparent:true});
+  app._frameImg={name:'frame'};
+  app._frameMask={width:512};
+  const frames=[],masks=[],layers=[];
+  const canvasContext=createCanvas().getContext();
+  const maskContext=createCanvas().getContext();
+  const layerContext=createCanvas().getContext();
+  canvasContext.drawImage=(...args)=>frames.push(args);
+  maskContext.drawImage=(...args)=>masks.push(args);
+  layerContext.drawImage=(...args)=>layers.push(args);
+  app._scaledMask={width:512,height:512,getContext:()=>maskContext};
+  app._layer={width:512,height:512,getContext:()=>layerContext};
+  app._draw({width:512,getContext:()=>canvasContext},null,{ox:0,oy:0,scale:1,rot:0});
+  assert.deepEqual(masks[0],[app._frameMask,128,128,256,256]);
+  assert.deepEqual(layers[0],[app._scaledMask,0,0]);
+  assert.deepEqual(frames[1],[app._frameImg,128,128,256,256]);
+});
+
+test('Border scale backup validation and old backup compatibility',()=>{
+  const state=defaultState();
+  state.style.borderScale=0.42;
+  assert.equal(restoredActorData(state).style.borderScale,0.42);
+  state.style.borderScale=0.01;
+  assert.equal(restoredActorData(state).style.borderScale,0.25);
+  delete state.style.borderScale;
+  assert.equal(restoredActorData(state).style.borderScale,1);
 });
 
 (async()=>{

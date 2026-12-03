@@ -175,6 +175,7 @@ function defaultState() {
       frame: "ring",
       ringColor: "#c9a227",
       ringWidth: 3,
+      borderScale: 1,
       bgTransparent: true,
       bgColor: "#222222",
       customFrame: "",
@@ -186,17 +187,30 @@ function defaultState() {
   };
 }
 
+/** Border size is independent of the art transform and PNG resolution. */
+function normalizeBorderScale(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0.25, Math.min(1, value)) : 1;
+}
+
+function borderBounds(S, style) {
+  const scale = style.frame === "none" ? 1 : normalizeBorderScale(style.borderScale);
+  const size = S * scale;
+  return { scale, size, inset: (S - size) / 2 };
+}
+
 function loadState(actor) {
   const base = defaultState();
   const stored = actor.getFlag(MOD, "data");
   if (!stored) return base;
   const state = foundry.utils.mergeObject(base, foundry.utils.deepClone(stored), { inplace: false });
+  state.style.borderScale = normalizeBorderScale(state.style.borderScale);
   if (!state.arts.some(a => a.id === state.active)) state.active = state.arts[0]?.id ?? null;
   return state;
 }
 
 /** Border presets are global to the world and never replace actor-specific data. */
-const PRESET_STYLE_KEYS = ["mask", "frame", "ringColor", "ringWidth", "bgTransparent", "bgColor", "customFrame"];
+const PRESET_STYLE_KEYS = ["mask", "frame", "ringColor", "ringWidth", "borderScale", "bgTransparent", "bgColor", "customFrame"];
 
 function borderStyle(style) {
   const output = {};
@@ -261,6 +275,7 @@ function restoredActorData(source) {
   if (["ring", "custom", "none"].includes(st.frame)) out.style.frame = st.frame;
   for (const k of ["ringColor", "bgColor"]) if (typeof st[k] === "string" && /^#[0-9a-f]{6}$/i.test(st[k])) out.style[k] = st[k];
   if (typeof st.ringWidth === "number" && Number.isFinite(st.ringWidth)) out.style.ringWidth = Math.min(10, Math.max(0, st.ringWidth));
+  out.style.borderScale = normalizeBorderScale(st.borderScale);
   if (typeof st.bgTransparent === "boolean") out.style.bgTransparent = st.bgTransparent;
   if (typeof st.customFrame === "string") out.style.customFrame = st.customFrame.slice(0, 4096);
   if ([256, 512, 1024].includes(Number(st.size))) out.style.size = Number(st.size);
@@ -372,6 +387,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext(options) {
     return {
       workspace: this.isWorkspace,
+      borderScalePercent: Math.round(normalizeBorderScale(this.atelierData.style.borderScale) * 100),
       presets: getBorderPresets().map(p => ({...p, selected: p.id === this._selectedPresetId})),
       arts: this.atelierData.arts.map(a => ({
         id: a.id,
@@ -434,6 +450,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const handler = () => {
         let v = el.type === "checkbox" ? el.checked : el.value;
         if (el.dataset.type === "number") v = Number(v);
+        if (el.dataset.bind === "style.borderScale") v = normalizeBorderScale(v);
         foundry.utils.setProperty(this.atelierData, el.dataset.bind, v);
         this._onStyleChanged(el.dataset.bind);
       };
@@ -655,6 +672,10 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _onStyleChanged(path) {
+    if (path === "style.borderScale") {
+      const output = this.element?.querySelector("[data-border-scale-value]");
+      if (output) output.textContent = `${Math.round(normalizeBorderScale(this.atelierData.style.borderScale) * 100)}%`;
+    }
     if (path === "style.size") {
       this.canvas.width = this.canvas.height = this.atelierData.style.size;
     }
@@ -895,6 +916,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (Object.hasOwn(preset.style, key)) this.atelierData.style[key] = foundry.utils.deepClone(preset.style[key]);
       else this.atelierData.style[key] = defaults[key];
     }
+    this.atelierData.style.borderScale = normalizeBorderScale(this.atelierData.style.borderScale);
     await this._save();
     await this.render({ force: true });
     ui.notifications.info(`Token Atelier: applied preset "${preset.name}".`);
@@ -967,13 +989,13 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /* ---------- drawing ---------- */
 
-  _maskPath(ctx, S, mask, inset = 0) {
+  _maskPath(ctx, S, mask, inset = 0, borderScale = 1) {
     const x = inset, y = inset, w = S - inset * 2, h = S - inset * 2;
     ctx.beginPath();
     if (mask === "circle") {
       ctx.arc(S / 2, S / 2, w / 2, 0, Math.PI * 2);
     } else if (mask === "rounded") {
-      const r = S * 0.18;
+      const r = Math.min(w / 2, S * 0.18 * borderScale);
       ctx.moveTo(x + r, y);
       ctx.arcTo(x + w, y, x + w, y + h, r);
       ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -1006,6 +1028,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const S = canvas.width;
     const st = this.atelierData.style;
     ctx.clearRect(0, 0, S, S);
+    const { scale, size, inset } = borderBounds(S, st);
 
     if (st.frame === "custom" && this._frameMask && this._frameMask.width === S) {
       // Trim the art to the frame's own window rather than a generic shape
@@ -1016,27 +1039,37 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       lctx.clearRect(0, 0, S, S);
       this._paintArt(lctx, S, st, image, tf);
       lctx.globalCompositeOperation = "destination-in";
-      lctx.drawImage(this._frameMask, 0, 0);
+      // destination-in only affects the drawn bounds; clear outside via a full-size mask layer.
+      if (scale === 1) lctx.drawImage(this._frameMask, 0, 0);
+      else {
+        if (!this._scaledMask) this._scaledMask = document.createElement("canvas");
+        const scaled = this._scaledMask;
+        if (scaled.width !== S || scaled.height !== S) scaled.width = scaled.height = S;
+        const mctx = scaled.getContext("2d");
+        mctx.clearRect(0, 0, S, S);
+        mctx.drawImage(this._frameMask, inset, inset, size, size);
+        lctx.drawImage(scaled, 0, 0);
+      }
       lctx.globalCompositeOperation = "source-over";
       ctx.drawImage(layer, 0, 0);
     } else {
       ctx.save();
-      this._maskPath(ctx, S, st.mask);
+      this._maskPath(ctx, S, st.mask, inset, scale);
       ctx.clip();
       this._paintArt(ctx, S, st, image, tf);
       ctx.restore();
     }
 
     if (st.frame === "ring" && st.ringWidth > 0) {
-      const lw = (st.ringWidth / 100) * S;
+      const lw = (st.ringWidth / 100) * size;
       ctx.save();
-      this._maskPath(ctx, S, st.mask, lw / 2);
+      this._maskPath(ctx, S, st.mask, inset + lw / 2, scale);
       ctx.lineWidth = lw;
       ctx.strokeStyle = st.ringColor;
       ctx.stroke();
       ctx.restore();
     } else if (st.frame === "custom" && this._frameImg) {
-      ctx.drawImage(this._frameImg, 0, 0, S, S);
+      ctx.drawImage(this._frameImg, inset, inset, size, size);
     }
   }
 
