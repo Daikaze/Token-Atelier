@@ -1,5 +1,10 @@
 # Token Atelier
 
+## v0.3.2 — Workspace layout fix
+- Workspace notice occupies a dedicated auto-height grid row, with both editor panels aligned below it.
+- Preview remains square while resizing or scrolling; panel content no longer compresses the canvas or section headings. Both columns scroll independently; narrow windows use a single scrolling column.
+- Pop-Out Brush uses the same native section styling as the right-side editor. All art, exports and saved settings are unchanged.
+
 ## v0.3.1 — Default export size
 - Restored 512 × 512 as the default for new designs. 256 × 256 and 1024 × 1024 remain available. Existing Actor and Workspace size settings are not changed.
 

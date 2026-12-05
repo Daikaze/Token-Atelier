@@ -90,6 +90,13 @@ test('Native V14 window can be resized and uses Foundry frame controls',()=>{
   const template=fs.readFileSync(`${__dirname}/../templates/token-atelier.hbs`,'utf8');
   assert.match(template,/tka-panel-heading/);
   assert.match(template,/tabindex="0"/);
+  assert.ok(template.includes('tka-root{{#if workspace}} tka-workspace{{/if}}'));
+  assert.ok(css.includes('.tka-root.tka-workspace {\n  grid-template-rows: auto minmax(0, 1fr);'));
+  assert.ok(css.includes('.tka-workspace > .tka-right { grid-row: 2; }'));
+  assert.ok(css.includes('.tka-right > * { flex-shrink: 0; }'));
+  assert.ok(css.includes('aspect-ratio: 1 / 1;'));
+  assert.ok(css.includes('.tka-canvas-wrap > canvas.tka-canvas {\n  position: absolute;'));
+  assert.ok(css.includes('.tka-left > section {'));
 });
 
 test('Init registers old and new settings, GM-only API, and old actor flag data loads',async()=>{
