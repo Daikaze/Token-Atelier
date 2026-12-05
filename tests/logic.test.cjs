@@ -499,6 +499,27 @@ test('WebP actual MIME and missing layer guard',async()=>{
  const app=new App(actor);app.atelierData.style.format="webp";app.atelierData.layers=[];app.atelierData.style.frame="ring";app.atelierData.style.bgTransparent=true;assert.equal((await app._pngBlob(createCanvas())).type,"image/webp");
  app.atelierData.layers=[{src:"missing.png",visible:true}];await assert.rejects(app._pngBlob(createCanvas()),/visible layer/);
 });
+test('Native tab clicks switch all panels, even without the Foundry action dispatcher',()=>{
+ const app=new App(actor),ids=["art","border","background","effects","layers","projects","export"];
+ class Button extends EventTarget {
+   constructor(id){super();this.dataset={tkaTab:id};this.attributes={};this.active=false;this.classList={toggle:(_name,value)=>this.active=value};}
+   setAttribute(k,v){this.attributes[k]=v;}
+   set onclick(fn){if(this.handler)this.removeEventListener("click",this.handler);this.handler=fn;this.addEventListener("click",fn);}
+   click(){this.dispatchEvent(new Event("click",{cancelable:true,bubbles:true}));}
+ }
+ const buttons=ids.map(id=>new Button(id)),panels=[...ids,"border","art"].map(id=>({dataset:{tkaPanel:id},hidden:false}));
+ const root={querySelectorAll:s=>s==="[data-tka-tab]"?buttons:s==="[data-tka-panel]"?panels:[]};
+ assert.equal(app._bindTabNavigation(root),true);
+ for(const button of buttons){
+   button.click();assert.equal(app._tab,button.dataset.tkaTab);
+   for(const panel of panels)assert.equal(panel.hidden,panel.dataset.tkaPanel!==app._tab);
+   for(const b of buttons){assert.equal(b.active,b===button);assert.equal(b.attributes["aria-selected"],String(b===button));}
+ }
+ app._bindTabNavigation(root);buttons[1].click();assert.equal(app._tab,"border");
+ gm=false;try{buttons[2].click();assert.equal(app._tab,"border");}finally{gm=true;}
+ const template=fs.readFileSync(`${__dirname}/../templates/token-atelier.hbs`,"utf8");
+ assert.ok(template.includes('data-tka-tab="{{id}}"'));assert.ok(!template.includes('data-action="tab"'));
+});
 (async()=>{
  let failed=0;
  for (const [label,cb] of tasks) {

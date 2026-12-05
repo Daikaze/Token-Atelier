@@ -1,0 +1,305 @@
+/*
+ * Token Atelier native Foundry application layout (v13/v14).
+ * No global selectors, no hard-coded dark palette, no custom window chrome.
+ * Foundry owns drag/resize/minimize and styles all form controls.
+ */
+.token-atelier .window-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px;
+  container: token-atelier / inline-size;
+}
+
+.token-atelier .tka-root {
+  display: grid;
+  grid-template-columns: minmax(250px, 420px) minmax(270px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+  gap: 12px;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The notice needs its own intrinsic-height row. The editor takes the remainder. */
+.token-atelier .tka-root.tka-workspace {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.token-atelier .tka-workspace-notice {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: min-content;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+  border-radius: 4px;
+  background: var(--color-bg-option, transparent);
+  font-size: 12px;
+}
+.token-atelier .tka-workspace-notice p {
+  margin: 2px 0 0;
+  line-height: 1.4;
+  color: var(--color-text-secondary, inherit);
+}
+.token-atelier .tka-left,
+.token-atelier .tka-right {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  gap: 9px;
+  padding: 4px;
+  scrollbar-gutter: stable;
+}
+
+/* Explicit placement keeps both panels on the same row, with or without a notice. */
+.token-atelier .tka-left { grid-column: 1; grid-row: 1; }
+.token-atelier .tka-right { grid-column: 2; grid-row: 1; }
+.token-atelier .tka-workspace > .tka-left,
+.token-atelier .tka-workspace > .tka-right { grid-row: 2; }
+
+/* Scroll the panel instead of squeezing its children into the available height. */
+.token-atelier .tka-left > *,
+.token-atelier .tka-right > * { flex-shrink: 0; }
+
+.token-atelier .tka-panel-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+}
+.token-atelier .tka-panel-heading h2 {
+  font: 600 1.1rem var(--font-primary, inherit);
+  margin: 0;
+  border: 0;
+}
+.token-atelier .tka-panel-heading small {
+  font-size: 11px;
+  color: var(--color-text-secondary, inherit);
+}
+.token-atelier .tka-canvas-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  min-height: 0;
+  flex: 0 0 auto;
+  position: relative;
+  overflow: hidden;
+  align-self: center;
+  border: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+  background: conic-gradient(#8a8a8a 25%, #b4b4b4 0 50%, #8a8a8a 0 75%, #b4b4b4 0) 0 0 / 20px 20px;
+}
+.token-atelier .tka-canvas-wrap > canvas.tka-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  cursor: grab;
+  touch-action: none;
+}
+.token-atelier .tka-canvas.dragging { cursor: grabbing; }
+.token-atelier .tka-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary, inherit);
+}
+.token-atelier .tka-right > section,
+.token-atelier .tka-left > section {
+  margin: 0;
+  padding: 9px 10px 11px;
+  border: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+  border-radius: 4px;
+  background: var(--color-bg-option, transparent);
+}
+.token-atelier .tka-right h3,
+.token-atelier .tka-left h3 {
+  margin: 0 0 8px;
+  padding: 0 0 5px;
+  font: 600 1rem var(--font-primary, inherit);
+  border: 0;
+  border-bottom: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+}
+.token-atelier .tka-right h4 { margin: 5px 0; font-size: 0.9rem; }
+.token-atelier .tka-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 5px 0;
+}
+.token-atelier .tka-field > label {
+  flex: 0 0 95px;
+  min-width: 0;
+}
+.token-atelier .tka-field input[type="text"],
+.token-atelier .tka-field input[type="range"],
+.token-atelier .tka-field select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.token-atelier .tka-field input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+.token-atelier .tka-field input[type="color"] { flex: 1 1 auto; min-width: 0; max-width: 85px; }
+.token-atelier .tka-field button { flex: 0 0 32px; }
+.token-atelier .tka-field.tka-check > label {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.token-atelier .tka-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 5px 0 0;
+}
+.token-atelier .tka-row > button {
+  flex: 1 1 135px;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+.token-atelier .tka-primary { font-weight: 700; }
+.token-atelier .tka-description {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-secondary, inherit);
+}
+.token-atelier .tka-arts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.token-atelier .tka-art {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.token-atelier .tka-art.active {
+  border-color: var(--color-border-highlight, var(--color-focus-outline, #9674b2));
+  background: var(--color-bg-option, transparent);
+}
+.token-atelier .tka-art:focus-visible {
+  outline: 2px solid var(--color-border-highlight, var(--color-focus-outline, #9674b2));
+  outline-offset: 1px;
+}
+.token-atelier .tka-art img {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  object-fit: cover;
+  border: none;
+}
+.token-atelier .tka-art .tka-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.token-atelier .tka-art button { flex: 0 0 32px; }
+.token-atelier .tka-empty { padding: 8px; color: var(--color-text-secondary, inherit); }
+.token-atelier .tka-hidden-file { display: none !important; }
+.token-atelier .tka-presets h3 small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-text-secondary, inherit);
+}
+.token-atelier .tka-danger { color: var(--color-text-danger, #c55); }
+.token-atelier .tka-bulk-import {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-light-primary, var(--color-border-dark-4, #7778));
+}
+
+/* Container queries follow the actual Foundry window width, not the screen. */
+@container token-atelier (max-width: 750px) {
+  .token-atelier .tka-root {
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .token-atelier .tka-workspace-notice { flex: 0 0 auto; }
+  .token-atelier .tka-left,
+  .token-atelier .tka-right {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+  .token-atelier .tka-canvas-wrap { width: min(100%, 350px); }
+}
+@container token-atelier (max-width: 410px) {
+  .token-atelier .tka-field { flex-wrap: wrap; }
+  .token-atelier .tka-field > label { flex: 1 1 100%; }
+  .token-atelier .tka-field.tka-check > label { flex: 1 1 100%; }
+  .token-atelier .tka-canvas-wrap { width: min(100%, 300px); }
+}
+
+/* Native theme editor tools */
+.token-atelier .tka-editor-tools { min-width: 0; }
+.token-atelier .tka-editor-tools input[type="range"] { min-width: 0; }
+
+.token-atelier [data-tka-panel][hidden],.token-atelier [data-gallery-id][hidden]{display:none!important;}
+.token-atelier .tka-tabs{display:flex;flex-wrap:wrap;gap:4px;padding-bottom:6px;border-bottom:1px solid var(--color-border-light-primary,#7778);}
+.token-atelier .tka-tabs button{flex:1 1 74px;min-width:0;font-size:12px;}
+.token-atelier .tka-tabs button.active{font-weight:bold;box-shadow:inset 0 -2px var(--color-border-highlight,#a88b58);}
+.token-atelier .tka-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:6px;max-height:300px;overflow:auto;margin:8px 0;}
+.token-atelier .tka-gallery-card{min-width:0;border:1px solid var(--color-border-light-primary,#7778);border-radius:4px;padding:4px;}
+.token-atelier .tka-gallery-card > button{display:flex;flex-direction:column;align-items:center;width:100%;height:auto;min-width:0;gap:4px;white-space:normal;overflow-wrap:anywhere;}
+.token-atelier .tka-gallery-card img,.token-atelier .tka-ring-thumb{width:64px;height:64px;object-fit:contain;display:block;}
+.token-atelier .tka-ring-thumb{border:5px solid;border-radius:50%;box-sizing:border-box;}
+.token-atelier .tka-gallery-card .tka-row > button{flex:1 1 25px;}
+.token-atelier .tka-field input[type=number]{flex:1 1 50px;min-width:0;}
+
+.token-atelier .tka-overlay{border:1px solid var(--color-border-light-primary,#7778);border-radius:4px;padding:6px;margin-top:8px;}
+.token-atelier .tka-overlay summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;}
+.token-atelier .tka-overlay summary img{width:36px;height:36px;object-fit:contain;}
+.token-atelier .tka-overlay summary span{flex:1;overflow-wrap:anywhere;}
+.token-atelier .tka-overlay .tka-row>button{flex:1 1 36px;}
+
+.token-atelier .tka-art[hidden]{display:none!important;}
+.token-atelier .tka-tabs{position:sticky;top:0;z-index:2;background:var(--color-bg-option,var(--color-bg, #777));}
+
+/* v1.0.1: protect the native layout from generic Foundry flex/canvas rules. */
+.token-atelier .tka-root.tka-workspace > .tka-workspace-notice {grid-row:1;grid-column:1 / -1;align-self:start;flex-shrink:0;position:relative;}
+.token-atelier .tka-root > .tka-left,.token-atelier .tka-root > .tka-right {min-height:0;min-width:0;}
+.token-atelier .tka-root .tka-canvas-wrap {width:min(100%,420px);height:auto;aspect-ratio:1 / 1;flex:0 0 auto;}
+.token-atelier .tka-root .tka-canvas-wrap > canvas.tka-canvas {width:100%;height:100%;max-width:none;max-height:none;min-height:0;object-fit:contain;}
+@container token-atelier (max-width:750px){.token-atelier .tka-root .tka-canvas-wrap{width:min(100%,350px);}}
+
+/* Native tab controls are independent of Foundry's data-action=tab handler. */
+.token-atelier .tka-tabs {pointer-events:auto;position:sticky;top:0;z-index:5;}
+.token-atelier .tka-tabs > button[data-tka-tab] {pointer-events:auto;cursor:pointer;}
+.token-atelier .tka-tabs > button[data-tka-tab].active {font-weight:700;outline:1px solid var(--color-border-highlight,#a88b58);outline-offset:-1px;}

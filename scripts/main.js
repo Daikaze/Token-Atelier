@@ -461,7 +461,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       "pick-frame": TokenAtelierApp.onPickFrame,
       "set-shared": TokenAtelierApp.onSetShared,
       "reset": TokenAtelierApp.onReset,
-      "tab":TokenAtelierApp.onTab,"gallery-apply":TokenAtelierApp.onGalleryApply,"gallery-favorite":TokenAtelierApp.onGalleryFavorite,"gallery-folder":TokenAtelierApp.onGalleryFolder,"gallery-import":TokenAtelierApp.onGalleryImport,
+      "gallery-apply":TokenAtelierApp.onGalleryApply,"gallery-favorite":TokenAtelierApp.onGalleryFavorite,"gallery-folder":TokenAtelierApp.onGalleryFolder,"gallery-import":TokenAtelierApp.onGalleryImport,
       "project-save":TokenAtelierApp.onProjectSave,"project-load":TokenAtelierApp.onProjectLoad,"project-delete":TokenAtelierApp.onProjectDelete,
       "layer-add":TokenAtelierApp.onLayerAdd,"layer-remove":TokenAtelierApp.onLayerRemove,"layer-copy":TokenAtelierApp.onLayerCopy,"layer-up":TokenAtelierApp.onLayerUp,"layer-down":TokenAtelierApp.onLayerDown,
       "download-token":TokenAtelierApp.onDownloadToken,"copy-style":TokenAtelierApp.onCopyStyle,"paste-style":TokenAtelierApp.onPasteStyle,
@@ -482,11 +482,11 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   static PARTS = {
-    main: { template: `modules/${MOD}/templates/token-atelier-1.0.1.hbs` }
+    main: { template: `modules/${MOD}/templates/token-atelier-1.0.2.hbs` }
   };
 
   get title() {
-    return `${game.i18n.localize("TOKEN_ATELIER.Title")} v1.0.1: ${this.actor.name}`;
+    return `${game.i18n.localize("TOKEN_ATELIER.Title")} v1.0.2: ${this.actor.name}`;
   }
 
   get isWorkspace() {
@@ -524,12 +524,31 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
-  _showTab(){
-    const root=this.element;if(!root)return;
+  _showTab(root=this.element){
+    if(!root)return;
     for(const el of root.querySelectorAll("[data-tka-panel]"))el.hidden=el.dataset.tkaPanel!==this._tab;
-    for(const el of root.querySelectorAll("[data-action='tab']")){const active=el.dataset.tab===this._tab;el.classList.toggle("active",active);el.setAttribute("aria-selected",String(active));}
+    for(const el of root.querySelectorAll("[data-tka-tab]")){const active=el.dataset.tkaTab===this._tab;el.classList.toggle("active",active);el.setAttribute("aria-selected",String(active));}
   }
-  static onTab(_event,target){this._tab=target.dataset.tab;this._showTab();}
+
+  // Foundry reserves data-action="tab" and may consume it in its own tab controller.
+  // These independent native button listeners intentionally bypass that controller.
+  _bindTabNavigation(root){
+    const buttons=Array.from(root.querySelectorAll("[data-tka-tab]"));
+    const panels=Array.from(root.querySelectorAll("[data-tka-panel]"));
+    if(!buttons.length||!panels.length)return false;
+    const valid=new Set(panels.map(el=>el.dataset.tkaPanel));
+    if(!valid.has(this._tab))this._tab=buttons.find(b=>valid.has(b.dataset.tkaTab))?.dataset.tkaTab||"art";
+    for(const button of buttons){
+      button.onclick=event=>{
+        event.preventDefault();event.stopPropagation();
+        const tab=button.dataset.tkaTab;
+        if(!isGM()||!valid.has(tab))return;
+        this._tab=tab;this._showTab(root);
+      };
+    }
+    this._showTab(root);
+    return true;
+  }
   _filterGallery(){
     const root=this.element;if(!root)return;
     const search=root.querySelector('[name="libraryQuery"]'),folder=root.querySelector('[name="libraryFolder"]'),fav=root.querySelector('[name="libraryFavorite"]');
@@ -698,9 +717,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         row.click();
       });
     });
-    this._showTab();
-    // The loaded template must match the script, otherwise stale files cannot silently render.
-    if (!root.querySelector(".tka-tabs") || !root.querySelector("[data-tka-panel]")) { ui.notifications.error("Token Atelier v1.0.1: stale template detected. Restart Foundry and reload the browser."); return; }
+    if (!this._bindTabNavigation(root)) { ui.notifications.error("Token Atelier v1.0.2: tab template missing. Restart Foundry and reload the browser."); return; }
     const search=root.querySelector('[name="libraryQuery"]'),folder=root.querySelector('[name="libraryFolder"]'),fav=root.querySelector('[name="libraryFavorite"]');
     if(search){search.value=this._libraryQuery;search.addEventListener("input",()=>this._filterGallery());}if(folder){folder.value=this._libraryFolder;folder.addEventListener("change",()=>this._filterGallery());}if(fav){fav.checked=this._libraryFavorite;fav.addEventListener("change",()=>this._filterGallery());}this._filterGallery();
     this.canvas = root.querySelector("canvas");

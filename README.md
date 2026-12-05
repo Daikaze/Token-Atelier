@@ -1,5 +1,9 @@
 # Token Atelier
 
+## v1.0.2 — Tab navigation hotfix
+- Replaced Foundry's reserved `data-action="tab"` navigation with standalone native button click handlers. Every tab switches its own panels without depending on Foundry tab groups. Rebinding replaces old handlers instead of duplicating them.
+- Added regression coverage that actually dispatches clicks for all seven tabs, checks panel visibility and selection, and checks rebinding and GM permissions. No saved data changes.
+
 ## v1.0.1 — Cache-safe installation
 - Version-specific ZIP, JavaScript, stylesheet and template paths prevent stale assets from an older install being silently reused. The app title and settings panel display the build version.
 - Native layout guards preserve square preview and the separate workspace notice row. No actor, project or preset data is migrated or removed.
