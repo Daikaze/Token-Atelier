@@ -431,7 +431,13 @@ test('Border scale backup validation and old backup compatibility',()=>{
 
 test('Editor defaults, art effects, brush validation and backup round-trip',()=>{
   const state=defaultState();
-  assert.equal(state.style.size,256);
+  assert.equal(state.style.size,512);
+  for (const size of [256,512,1024]) {
+    state.style.size=size;
+    assert.equal(restoredActorData(state).style.size,size);
+  }
+  delete state.style.size;
+  assert.equal(restoredActorData(state).style.size,512);
   state.arts=[{id:'one',src:'hero.png',label:'One',linked:true,tf:{},edits:{brightness:250,flipX:true,hue:-999},popout:[{mode:'reveal',radius:.03,points:[[.2,.3],[2,-1],['bad',0]]}]}];
   const art=restoredActorData(state).arts[0];
   assert.equal(art.edits.brightness,200);assert.equal(art.edits.hue,-180);assert.equal(art.edits.flipX,true);

@@ -1,5 +1,8 @@
 # Token Atelier
 
+## v0.3.1 — Default export size
+- Restored 512 × 512 as the default for new designs. 256 × 256 and 1024 × 1024 remain available. Existing Actor and Workspace size settings are not changed.
+
 ## v0.3.0 — Editor Upgrade
 - **Image Adjustments:** per-art brightness, contrast, saturation, hue, opacity, grayscale and horizontal/vertical flipping. Preview and both export modes use the selected art's own adjustments.
 - **Pop-Out Brush:** choose Reveal to paint source pixels above the frame, Erase to restore normal clipping, or Move/Zoom for alignment. Transparent source art works best; this is not background removal. Align first, since brush positions are normalized to the output canvas, not the source. Up to 100 strokes with 100 points each per art; clear or undo to continue.

@@ -202,7 +202,7 @@ function defaultState() {
       bgTransparent: true,
       bgColor: "#222222",
       customFrame: "",
-      size: 256,
+      size: 512,
       folder: game.settings.get(MOD, "defaultFolder") || "token-atelier",
       applyToken: true,
       applyPortrait: false
