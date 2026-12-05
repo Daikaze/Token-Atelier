@@ -1,5 +1,14 @@
 # Token Atelier
 
+## v0.3.0 — Editor Upgrade
+- **Image Adjustments:** per-art brightness, contrast, saturation, hue, opacity, grayscale and horizontal/vertical flipping. Preview and both export modes use the selected art's own adjustments.
+- **Pop-Out Brush:** choose Reveal to paint source pixels above the frame, Erase to restore normal clipping, or Move/Zoom for alignment. Transparent source art works best; this is not background removal. Align first, since brush positions are normalized to the output canvas, not the source. Up to 100 strokes with 100 points each per art; clear or undo to continue.
+- **Undo/Redo:** up to 20 session-local editor checkpoints for transforms, styles, brush strokes, art adjustments, and selected editor operations. Does not undo uploaded files, exports or actor token changes.
+- **Drag & Drop:** drop local image files onto the editor to use existing safe bulk upload.
+- New designs default to 256 px; previously stored sizes are preserved. Existing presets and actor flag schema remain compatible.
+- Native ApplicationV2 layout and GM-only access retained. Browser/Foundry runtime verification is recommended.
+
+
 ## v0.2.9 — Border Scale
 - Use **Style → Border Scale** (25–100%) to resize the centered ring or custom PNG frame and its clipping window without changing the art zoom, rotation or alignment.
 - Smaller borders leave transparent padding in the same-size PNG; both preview and single/batch exports use the same scale. The no-frame option ignores border scale.

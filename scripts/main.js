@@ -19,6 +19,29 @@ const OPEN_ACTION = "tokenAtelierOpen";
 const isGM = () => game.user?.isGM === true;
 const DEFAULT_TF = { ox: 0, oy: 0, scale: 1, rot: 0 };
 const imageCache = new Map();
+const EDIT_DEFAULTS = { brightness:100, contrast:100, saturation:100, hue:0, opacity:100, grayscale:0, flipX:false, flipY:false };
+const EDIT_RANGES = { brightness:[0,200], contrast:[0,200], saturation:[0,200], hue:[-180,180], opacity:[0,100], grayscale:[0,100] };
+const MAX_STROKES = 100;
+const MAX_POINTS = 100;
+function normalizeEdits(source) {
+  const out = {...EDIT_DEFAULTS};
+  for (const [k,[min,max]] of Object.entries(EDIT_RANGES)) {
+    if (typeof source?.[k] === "number" && Number.isFinite(source[k])) out[k] = Math.max(min, Math.min(max, source[k]));
+  }
+  for (const k of ["flipX","flipY"]) out[k] = source?.[k] === true;
+  return out;
+}
+function normalizeStrokes(source) {
+  if (!Array.isArray(source)) return [];
+  return source.slice(0,MAX_STROKES).filter(s=>s && Array.isArray(s.points)).map(s=>({
+    mode:s.mode==="erase"?"erase":"reveal",
+    radius:typeof s.radius==="number"&&Number.isFinite(s.radius)?Math.max(.005,Math.min(.2,s.radius)):.04,
+    points:s.points.slice(0,MAX_POINTS).filter(p=>Array.isArray(p)&&p.length===2&&p.every(n=>typeof n==="number"&&Number.isFinite(n))).map(p=>p.map(n=>Math.max(0,Math.min(1,n))))
+  })).filter(s=>s.points.length);
+}
+function imageFilter(e) {
+  return `brightness(${e.brightness}%) contrast(${e.contrast}%) saturate(${e.saturation}%) hue-rotate(${e.hue}deg) grayscale(${e.grayscale}%)`;
+}
 
 /** GM-owned free workspace; this never creates or changes an Actor. */
 function createWorkspaceActor() {
@@ -179,7 +202,7 @@ function defaultState() {
       bgTransparent: true,
       bgColor: "#222222",
       customFrame: "",
-      size: 512,
+      size: 256,
       folder: game.settings.get(MOD, "defaultFolder") || "token-atelier",
       applyToken: true,
       applyPortrait: false
@@ -266,7 +289,9 @@ function restoredActorData(source) {
     src: a.src,
     label: typeof a.label === "string" ? a.label.slice(0, 120) : baseName(a.src),
     linked: a.linked !== false,
-    tf: safeTransform(a.tf)
+    tf: safeTransform(a.tf),
+    ...(a.edits ? {edits:normalizeEdits(a.edits)} : {}),
+    ...(a.popout ? {popout:normalizeStrokes(a.popout)} : {})
   }));
   out.active = out.arts.some(a => a.id === source.active) ? source.active : out.arts[0]?.id ?? null;
   out.shared = { ...safeTransform(source.shared), initialized: source.shared?.initialized === true };
@@ -327,6 +352,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._importing = false;
     this._selectedPresetId = "";
     this._drag = null;
+    this._undo = []; this._redo = []; this._lastHistory = null;
+    this._brushMode = "move"; this._brushRadius = .04; this._stroke = null;
     this.canvas = null;
   }
 
@@ -351,6 +378,10 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       "pick-frame": TokenAtelierApp.onPickFrame,
       "set-shared": TokenAtelierApp.onSetShared,
       "reset": TokenAtelierApp.onReset,
+      "undo-edit": TokenAtelierApp.onUndoEdit,
+      "redo-edit": TokenAtelierApp.onRedoEdit,
+      "reset-edits": TokenAtelierApp.onResetEdits,
+      "clear-popout": TokenAtelierApp.onClearPopout,
       "preset-save": TokenAtelierApp.onSavePreset,
       "preset-apply": TokenAtelierApp.onApplyPreset,
       "preset-delete": TokenAtelierApp.onDeletePreset,
@@ -396,6 +427,41 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         active: a.id === this.atelierData.active
       }))
     };
+  }
+
+  // Editor history is session-local; never undoes exported files or actor images.
+  _checkpoint(group = "") {
+    if (!isGM() || this._exporting || this._importing) return false;
+    const now = Date.now();
+    if (group && this._lastHistory?.group === group && now - this._lastHistory.time < 450) {
+      this._lastHistory.time = now;
+      return true;
+    }
+    this._undo.push(foundry.utils.deepClone(this.atelierData));
+    if (this._undo.length > 20) this._undo.shift();
+    this._redo = [];
+    this._lastHistory = {group,time:now};
+    return true;
+  }
+  async _historyStep(from,to) {
+    if (!isGM() || this._exporting || this._importing || !from.length) return;
+    to.push(foundry.utils.deepClone(this.atelierData));
+    this.atelierData = protectWorkspaceState(this.actor,from.pop());
+    this._lastHistory = null; this._stroke = null; this._drag = null;
+    await this._save();
+    await this.render({force:true});
+  }
+  static async onUndoEdit() { await this._historyStep(this._undo,this._redo); }
+  static async onRedoEdit() { await this._historyStep(this._redo,this._undo); }
+  static onResetEdits() {
+    if (!this.art || !this._checkpoint()) return;
+    this.art.edits = {...EDIT_DEFAULTS};
+    this._syncControls(); this._draw(); this._scheduleSave();
+  }
+  static onClearPopout() {
+    if (!this.art?.popout?.length || !this._checkpoint()) return;
+    this.art.popout = [];
+    this._draw(); this._scheduleSave();
   }
 
   /* ---------- persistence ---------- */
@@ -451,6 +517,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         let v = el.type === "checkbox" ? el.checked : el.value;
         if (el.dataset.type === "number") v = Number(v);
         if (el.dataset.bind === "style.borderScale") v = normalizeBorderScale(v);
+        if (foundry.utils.getProperty(this.atelierData, el.dataset.bind) === v) return;
+        if (!this._checkpoint(el.dataset.bind)) return;
         foundry.utils.setProperty(this.atelierData, el.dataset.bind, v);
         this._onStyleChanged(el.dataset.bind);
       };
@@ -460,12 +528,14 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // Sliders and link checkbox
     root.querySelector('input[name="scale"]').addEventListener("input", ev => {
+      if (!this._checkpoint("zoom")) return;
       this.tf.scale = Number(ev.currentTarget.value);
       this._markShared();
       this._draw();
       this._scheduleSave();
     });
     root.querySelector('input[name="rot"]').addEventListener("input", ev => {
+      if (!this._checkpoint("rotation")) return;
       this.tf.rot = Number(ev.currentTarget.value);
       this._markShared();
       this._draw();
@@ -473,7 +543,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     root.querySelector('input[name="linked"]').addEventListener("change", ev => {
       const art = this.art;
-      if (!art) return;
+      if (!art || !this._checkpoint()) return;
       if (ev.currentTarget.checked) {
         art.linked = true;
       } else {
@@ -514,15 +584,60 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     });
 
+    // Art adjustments affect only the selected source, not shared alignment.
+    root.querySelectorAll("[data-edit]").forEach(el=>{
+      el.addEventListener("input",()=>{
+        const art=this.art, key=el.dataset.edit;
+        if (!art || !Object.hasOwn(EDIT_DEFAULTS,key)) return;
+        const old=normalizeEdits(art.edits);
+        const value=el.type==="checkbox"?el.checked:Number(el.value);
+        const next=normalizeEdits({...old,[key]:value});
+        if (next[key]===old[key] || !this._checkpoint("edit:"+key)) return;
+        art.edits=next; this._draw(); this._scheduleSave();
+      });
+    });
+    const mode=root.querySelector('[name="brushMode"]');
+    if(mode){mode.value=this._brushMode;mode.addEventListener("change",()=>{this._brushMode=mode.value;});}
+    const radius=root.querySelector('[name="brushRadius"]');
+    if(radius){radius.value=this._brushRadius*100;radius.addEventListener("input",()=>{this._brushRadius=Number(radius.value)/100;});}
+    root.addEventListener("dragover", ev=>{
+      if (Array.from(ev.dataTransfer?.types||[]).includes("Files")) ev.preventDefault();
+    });
+    root.addEventListener("drop", async ev=>{
+      const files=Array.from(ev.dataTransfer?.files||[]);
+      if (!files.length) return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (!isGM() || this._importing || this._exporting) return;
+      await this._bulkUploadFiles(files);
+    });
+
     // Canvas interaction
     const canvas = this.canvas;
+    const point=ev=>{
+      const r=canvas.getBoundingClientRect();
+      return [Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))];
+    };
     canvas.addEventListener("pointerdown", ev => {
-      if (!this._img) return;
+      if (!this._img || !this.art || ev.button !== 0 || !isGM() || this._exporting || this._importing) return;
+      if (this._brushMode !== "move") {
+        if ((this.art.popout?.length || 0) >= MAX_STROKES) return ui.notifications.warn("Pop-Out: 100 strokes maximum; clear or undo to continue.");
+        if (!this._checkpoint()) return;
+        this.art.popout ??= [];
+        this._stroke={mode:this._brushMode,radius:this._brushRadius,points:[point(ev)]};
+        this.art.popout.push(this._stroke);
+        canvas.setPointerCapture(ev.pointerId); this._draw(); return;
+      }
+      if (!this._checkpoint()) return;
       canvas.setPointerCapture(ev.pointerId);
       canvas.classList.add("dragging");
       this._drag = { x: ev.clientX, y: ev.clientY };
     });
     canvas.addEventListener("pointermove", ev => {
+      if (this._stroke) {
+        const p=point(ev), list=this._stroke.points, last=list[list.length-1];
+        if (list.length<MAX_POINTS && Math.hypot(p[0]-last[0],p[1]-last[1])>=.002) {list.push(p);this._draw();}
+        return;
+      }
       if (!this._drag) return;
       const rect = canvas.getBoundingClientRect();
       const tf = this.tf;
@@ -533,6 +648,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._draw();
     });
     const endDrag = () => {
+      if (this._stroke) {this._stroke=null;this._scheduleSave();return;}
       if (!this._drag) return;
       this._drag = null;
       canvas.classList.remove("dragging");
@@ -540,8 +656,9 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("lostpointercapture", endDrag);
     canvas.addEventListener("wheel", ev => {
-      if (!this._img) return;
+      if (!this._img || this._brushMode !== "move" || !this._checkpoint("wheel")) return;
       ev.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const tf = this.tf;
@@ -669,6 +786,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (scale) scale.value = tf.scale;
     if (rot) rot.value = tf.rot;
     if (linked) linked.checked = this.art ? this.art.linked : true;
+    const edits=normalizeEdits(this.art?.edits);
+    root.querySelectorAll("[data-edit]").forEach(el=>{el.disabled=!this.art;if(el.type==="checkbox")el.checked=edits[el.dataset.edit];else el.value=edits[el.dataset.edit];});
   }
 
   async _onStyleChanged(path) {
@@ -835,6 +954,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static onRemoveArt(event, target) {
     const id = target.closest(".tka-art").dataset.id;
+    if (!this._checkpoint()) return;
     this.atelierData.arts = this.atelierData.arts.filter(a => a.id !== id);
     if (this.atelierData.active === id) this.atelierData.active = this.atelierData.arts[0]?.id ?? null;
     this._scheduleSave();
@@ -846,6 +966,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     new FP({
       type: "image",
       callback: path => {
+        if (!this._checkpoint()) return;
         this.atelierData.style.frame = "custom";
         this.atelierData.style.customFrame = path;
         this._scheduleSave();
@@ -861,6 +982,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const art = this.art;
     if (!art) return;
     const tf = this.tf;
+    if (!this._checkpoint()) return;
     Object.assign(this.atelierData.shared, { ox: tf.ox, oy: tf.oy, scale: tf.scale, rot: tf.rot, initialized: true });
     art.linked = true;
     this._scheduleSave();
@@ -870,7 +992,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static onReset() {
-    if (!this._img) return;
+    if (!this._img || !this._checkpoint()) return;
     Object.assign(this.tf, fitTransform(this._img));
     this._markShared();
     this._syncControls();
@@ -910,6 +1032,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!isGM()) return;
     const preset = getBorderPresets().find(p => p.id === this._selectedPresetId);
     if (!preset) return ui.notifications.warn("Token Atelier: select a preset first.");
+    if (!this._checkpoint()) return;
     const defaults = defaultState().style;
     // Only visual settings change: leave export size, folder, save flags, art and alignments unchanged.
     for (const key of PRESET_STYLE_KEYS) {
@@ -961,6 +1084,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       // Download the current design BEFORE overwriting actor flags. Abort if backup fails.
       downloadBackup(this.actor, this.atelierData);
       this.atelierData = protectWorkspaceState(this.actor, restored);
+      this._undo=[];this._redo=[];this._lastHistory=null;
       try { await this._save(); }
       catch (err) { this.atelierData = loadState(this.actor); throw err; }
       await this.render({ force: true });
@@ -974,6 +1098,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async onExportAll() { await this._exportAll(); }
 
   _addArt(src) {
+    if (!this._checkpoint()) return;
     const art = {
       id: foundry.utils.randomID(),
       src,
@@ -1007,7 +1132,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  _paintArt(ctx, S, st, image = this._img, tf = this.tf) {
+  _paintArt(ctx, S, st, image = this._img, tf = this.tf, edits = EDIT_DEFAULTS) {
     if (!st.bgTransparent) {
       ctx.fillStyle = st.bgColor;
       ctx.fillRect(0, 0, S, S);
@@ -1018,15 +1143,41 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     ctx.save();
     ctx.translate(S / 2 + tf.ox * S, S / 2 + tf.oy * S);
     ctx.rotate((tf.rot * Math.PI) / 180);
+    if (edits.flipX || edits.flipY) ctx.scale(edits.flipX?-1:1,edits.flipY?-1:1);
+    ctx.filter = imageFilter(edits);
+    ctx.globalAlpha = edits.opacity/100;
     ctx.drawImage(image, -w / 2, -h / 2, w, h);
     ctx.restore();
   }
 
-  _draw(canvas = this.canvas, image = this._img, tf = this.tf) {
+  // Paint only selected source pixels over the border. Normalized canvas brush coordinates
+  // are intentionally independent of output resolution. Use a transparent source for clean edges.
+  _paintPopout(ctx,S,image,tf,edits,strokes) {
+    if (!image || !strokes?.length) return;
+    this._popLayer ??= document.createElement("canvas");
+    this._popMask ??= document.createElement("canvas");
+    for (const c of [this._popLayer,this._popMask]) {if(c.width!==S||c.height!==S)c.width=c.height=S;}
+    const m=this._popMask.getContext("2d"), l=this._popLayer.getContext("2d");
+    m.clearRect(0,0,S,S); l.clearRect(0,0,S,S);
+    for(const stroke of strokes) {
+      const pts=stroke.points; if (!pts?.length) continue;
+      m.globalCompositeOperation=stroke.mode==="erase"?"destination-out":"source-over";
+      m.fillStyle=m.strokeStyle="#fff";m.lineWidth=stroke.radius*S*2;m.lineCap="round";m.lineJoin="round";
+      m.beginPath();m.arc(pts[0][0]*S,pts[0][1]*S,stroke.radius*S,0,Math.PI*2);m.fill();
+      if(pts.length>1){m.beginPath();m.moveTo(pts[0][0]*S,pts[0][1]*S);for(const p of pts.slice(1))m.lineTo(p[0]*S,p[1]*S);m.stroke();}
+    }
+    m.globalCompositeOperation="source-over";
+    this._paintArt(l,S,{bgTransparent:true},image,tf,edits);
+    l.globalCompositeOperation="destination-in";l.drawImage(this._popMask,0,0);l.globalCompositeOperation="source-over";
+    ctx.drawImage(this._popLayer,0,0);
+  }
+
+  _draw(canvas = this.canvas, image = this._img, tf = this.tf, art = this.art) {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const S = canvas.width;
     const st = this.atelierData.style;
+    const edits = normalizeEdits(art?.edits);
     ctx.clearRect(0, 0, S, S);
     const { scale, size, inset } = borderBounds(S, st);
 
@@ -1037,7 +1188,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       layer.width = layer.height = S;
       const lctx = layer.getContext("2d");
       lctx.clearRect(0, 0, S, S);
-      this._paintArt(lctx, S, st, image, tf);
+      this._paintArt(lctx, S, st, image, tf, edits);
       lctx.globalCompositeOperation = "destination-in";
       // destination-in only affects the drawn bounds; clear outside via a full-size mask layer.
       if (scale === 1) lctx.drawImage(this._frameMask, 0, 0);
@@ -1056,7 +1207,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.save();
       this._maskPath(ctx, S, st.mask, inset, scale);
       ctx.clip();
-      this._paintArt(ctx, S, st, image, tf);
+      this._paintArt(ctx, S, st, image, tf, edits);
       ctx.restore();
     }
 
@@ -1071,6 +1222,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } else if (st.frame === "custom" && this._frameImg) {
       ctx.drawImage(this._frameImg, inset, inset, size, size);
     }
+    this._paintPopout(ctx,S,image,tf,edits,art?.popout);
   }
 
   /* ---------- export ---------- */
@@ -1152,7 +1304,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       try {
         const image = await loadImage(art.src);
         const tf = art.linked ? this.atelierData.shared : art.tf;
-        this._draw(temp, image, tf);
+        this._draw(temp, image, tf, art);
         const blob = await this._pngBlob(temp);
         await this._uploadToken(blob, folder, `${slug(this.actor.name, "actor")}-${slug(art.label, "art")}`, usedNames);
         saved++;

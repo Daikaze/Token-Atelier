@@ -70,7 +70,7 @@ const ctx={
 };
 vm.createContext(ctx);
 vm.runInContext('String.prototype.slugify = function(){return this.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")};',ctx);
-vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls};',ctx);
+vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter};',ctx);
 const {TokenAtelierApp: App, defaultState, restoredActorData}=ctx.TEST;
 const tasks=[];
 function test(label,cb){tasks.push([label,cb]);}
@@ -429,6 +429,24 @@ test('Border scale backup validation and old backup compatibility',()=>{
   assert.equal(restoredActorData(state).style.borderScale,1);
 });
 
+test('Editor defaults, art effects, brush validation and backup round-trip',()=>{
+  const state=defaultState();
+  assert.equal(state.style.size,256);
+  state.arts=[{id:'one',src:'hero.png',label:'One',linked:true,tf:{},edits:{brightness:250,flipX:true,hue:-999},popout:[{mode:'reveal',radius:.03,points:[[.2,.3],[2,-1],['bad',0]]}]}];
+  const art=restoredActorData(state).arts[0];
+  assert.equal(art.edits.brightness,200);assert.equal(art.edits.hue,-180);assert.equal(art.edits.flipX,true);
+  assert.equal(art.popout[0].points.length,2);assert.equal(art.popout[0].points[1][0],1);
+  assert.match(ctx.TEST.imageFilter(art.edits),/brightness\(200%\)/);
+  assert.equal(ctx.TEST.normalizeStrokes(null).length,0);
+});
+test('Editor undo and redo preserve actor state without touching prototype token',async()=>{
+  const app=new App(actor), before=app.atelierData.style.ringWidth, updates=actor.updates.length;
+  assert.equal(app._checkpoint(),true);
+  app.atelierData.style.ringWidth=7;
+  await App.onUndoEdit.call(app);assert.equal(app.atelierData.style.ringWidth,before);
+  await App.onRedoEdit.call(app);assert.equal(app.atelierData.style.ringWidth,7);
+  assert.equal(actor.updates.length,updates);
+});
 (async()=>{
  let failed=0;
  for (const [label,cb] of tasks) {

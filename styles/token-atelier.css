@@ -235,3 +235,8 @@
   .token-atelier .tka-field.tka-check > label { flex: 1 1 100%; }
   .token-atelier .tka-canvas-wrap { width: min(100%, 300px); }
 }
+
+/* Native theme editor tools */
+.token-atelier .tka-editor-tools { min-width: 0; }
+.token-atelier .tka-editor-tools h3 { margin: 0.4rem 0; }
+.token-atelier .tka-editor-tools input[type="range"] { min-width: 0; }
