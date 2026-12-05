@@ -282,3 +282,9 @@
 .token-atelier .tka-ring-thumb{border:5px solid;border-radius:50%;box-sizing:border-box;}
 .token-atelier .tka-gallery-card .tka-row > button{flex:1 1 25px;}
 .token-atelier .tka-field input[type=number]{flex:1 1 50px;min-width:0;}
+
+.token-atelier .tka-overlay{border:1px solid var(--color-border-light-primary,#7778);border-radius:4px;padding:6px;margin-top:8px;}
+.token-atelier .tka-overlay summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;}
+.token-atelier .tka-overlay summary img{width:36px;height:36px;object-fit:contain;}
+.token-atelier .tka-overlay summary span{flex:1;overflow-wrap:anywhere;}
+.token-atelier .tka-overlay .tka-row>button{flex:1 1 36px;}

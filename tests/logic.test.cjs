@@ -70,7 +70,7 @@ const ctx={
 };
 vm.createContext(ctx);
 vm.runInContext('String.prototype.slugify = function(){return this.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")};',ctx);
-vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData,normalizePixel,floodPixels,sourcePoint};',ctx);
+vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData,normalizePixel,floodPixels,sourcePoint,normalizeLayers,moveLayer};',ctx);
 const {TokenAtelierApp: App, defaultState, restoredActorData}=ctx.TEST;
 const tasks=[];
 function test(label,cb){tasks.push([label,cb]);}
@@ -481,6 +481,12 @@ test('Source edits are validated and saved without modifying original art',()=>{
  const state=defaultState();state.arts=[{id:"a",src:"hero.png",label:"Hero",tf:{},pixel:{auto:true,tolerance:999,crop:[.9,0,0,0],seeds:[[.2,.3]],erase:[]}}];
  const art=restoredActorData(state).arts[0];assert.equal(art.src,"hero.png");assert.equal(art.pixel.tolerance,150);assert.equal(art.pixel.crop[0],.45);
  const p=ctx.TEST.sourcePoint([.5,.5],{ox:0,oy:0,scale:1,rot:0},{naturalHeight:128,naturalWidth:128},{flipX:false,flipY:false});assert.equal(p[0],.5);assert.equal(p[1],.5);
+});
+test('Layers roundtrip, bounded transforms and locked order',()=>{
+ const state=defaultState();state.layers=[{id:"a",src:"a.png",scale:999,stage:"middle"},{id:"b",src:"b.png",locked:true}];
+ const layers=restoredActorData(state).layers;assert.equal(layers.length,2);assert.equal(layers[0].scale,4);assert.equal(layers[0].stage,"middle");assert.equal(ctx.TEST.moveLayer(layers,"a",1),false);
+ layers[1].locked=false;assert.equal(ctx.TEST.moveLayer(layers,"a",1),true);assert.equal(layers[0].id,"b");
+ assert.equal(ctx.TEST.normalizeLayers(Array.from({length:20},(_,i)=>({id:String(i),src:"layer.png"}))).length,12);
 });
 (async()=>{
  let failed=0;

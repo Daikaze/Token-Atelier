@@ -20,6 +20,17 @@ const isGM = () => game.user?.isGM === true;
 const DEFAULT_TF = { ox: 0, oy: 0, scale: 1, rot: 0 };
 const imageCache = new Map();
 // Source-space editing keeps originals and backups intact.
+const OVERLAY_DEFAULT={label:"Layer",stage:"front",x:0,y:0,scale:.5,rotation:0,opacity:100,visible:true,locked:false};
+function normalizeLayer(layer){
+ const out={...OVERLAY_DEFAULT,id:typeof layer?.id==="string"?layer.id.slice(0,128):foundry.utils.randomID(),src:typeof layer?.src==="string"?layer.src.slice(0,4096):""};
+ if(typeof layer?.label==="string")out.label=layer.label.slice(0,100)||"Layer";
+ if(["behind","middle","front"].includes(layer?.stage))out.stage=layer.stage;
+ for(const [k,[min,max]] of Object.entries({x:[-2,2],y:[-2,2],scale:[.02,4],rotation:[-180,180],opacity:[0,100]}))if(typeof layer?.[k]==="number"&&Number.isFinite(layer[k]))out[k]=Math.max(min,Math.min(max,layer[k]));
+ for(const k of ["visible","locked"])if(typeof layer?.[k]==="boolean")out[k]=layer[k];
+ return out;
+}
+function normalizeLayers(layers){const ids=new Set();return (Array.isArray(layers)?layers:[]).slice(0,12).filter(l=>l&&typeof l.src==="string"&&l.src.length).map(normalizeLayer).map(l=>{if(ids.has(l.id))l.id=foundry.utils.randomID();ids.add(l.id);return l;});}
+function moveLayer(layers,id,step){const i=layers.findIndex(l=>l.id===id);if(i<0||layers[i].locked)return false;const j=i+step;if(j<0||j>=layers.length||layers[j].locked)return false;[layers[i],layers[j]]=[layers[j],layers[i]];return true;}
 const PIXEL_DEFAULTS={auto:false,tolerance:35,crop:[0,0,0,0],seeds:[],erase:[]};
 function normalizePixel(p){
  const o={auto:p?.auto===true,tolerance:typeof p?.tolerance==="number"&&Number.isFinite(p.tolerance)?Math.max(0,Math.min(150,p.tolerance)):35,crop:[0,0,0,0],seeds:[],erase:[]};
@@ -248,6 +259,7 @@ function defaultState() {
     version: 1,
     active: null,
     arts: [],
+    layers: [],
     shared: { ...DEFAULT_TF, initialized: false },
     style: {
       ...EXTRA_STYLE,
@@ -284,6 +296,7 @@ function loadState(actor) {
   const stored = actor.getFlag(MOD, "data");
   if (!stored) return base;
   const state = foundry.utils.mergeObject(base, foundry.utils.deepClone(stored), { inplace: false });
+  state.layers=normalizeLayers(state.layers);
   Object.assign(state.style,extraStyle(state.style));
   state.style.borderScale = normalizeBorderScale(state.style.borderScale);
   if (!state.arts.some(a => a.id === state.active)) state.active = state.arts[0]?.id ?? null;
@@ -352,6 +365,7 @@ function restoredActorData(source) {
     ...(a.popout ? {popout:normalizeStrokes(a.popout)} : {}),
     ...(a.pixel ? {pixel:normalizePixel(a.pixel)} : {})
   }));
+  out.layers=normalizeLayers(source.layers);
   out.active = out.arts.some(a => a.id === source.active) ? source.active : out.arts[0]?.id ?? null;
   out.shared = { ...safeTransform(source.shared), initialized: source.shared?.initialized === true };
   const st = source.style;
@@ -415,6 +429,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._undo = []; this._redo = []; this._lastHistory = null;
     this._brushMode = "move"; this._brushRadius = .04; this._stroke = null;
     this.canvas = null;
+    this._overlayImages=new Map();this._overlayEpoch=0;
     this._pixelCache=new WeakMap();this._pixelBaseCache=new WeakMap();this._pixelError=false;
     this._tab="art";this._libraryQuery="";this._libraryFolder="";this._libraryFavorite=false;this._projectId="";this._bgImg=null;this._bgSrc="";
   }
@@ -442,6 +457,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       "reset": TokenAtelierApp.onReset,
       "tab":TokenAtelierApp.onTab,"gallery-apply":TokenAtelierApp.onGalleryApply,"gallery-favorite":TokenAtelierApp.onGalleryFavorite,"gallery-folder":TokenAtelierApp.onGalleryFolder,"gallery-import":TokenAtelierApp.onGalleryImport,
       "project-save":TokenAtelierApp.onProjectSave,"project-load":TokenAtelierApp.onProjectLoad,"project-delete":TokenAtelierApp.onProjectDelete,
+      "layer-add":TokenAtelierApp.onLayerAdd,"layer-remove":TokenAtelierApp.onLayerRemove,"layer-copy":TokenAtelierApp.onLayerCopy,"layer-up":TokenAtelierApp.onLayerUp,"layer-down":TokenAtelierApp.onLayerDown,
       "pixel-reset":TokenAtelierApp.onPixelReset,"animated-export":TokenAtelierApp.onAnimatedExport,
       "center-art":TokenAtelierApp.onCenterArt,"pick-background":TokenAtelierApp.onPickBackground,"bulk-actors":TokenAtelierApp.onBulkActors,
       "undo-edit": TokenAtelierApp.onUndoEdit,
@@ -489,6 +505,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       libraryFolders:[...new Set(getBorderPresets().map(p=>p.folder||"Unfiled"))].sort(),
       projects:projectList().map(p=>({id:p.id,name:p.name,selected:p.id===this._projectId})),
       variantAvailable:!!game.modules.get("token-variants")?.active,
+      overlays:(this.atelierData.layers||[]).map(l=>({...l,thumb:resolveSrc(l.src),stages:[["behind","Behind character (clipped)"],["middle","Above character"],["front","Above border"]].map(([id,name])=>({id,name,selected:id===l.stage}))})),
       borderScalePercent: Math.round(normalizeBorderScale(this.atelierData.style.borderScale) * 100),
       presets: getBorderPresets().map(p => ({...p, selected: p.id === this._selectedPresetId})),
       arts: this.atelierData.arts.map(a => ({
@@ -530,6 +547,30 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async onProjectLoad(){if(!isGM()||!this.isWorkspace||this._exporting||this._importing)return;const p=projectList().find(x=>x.id===this.element?.querySelector('[name="projectId"]')?.value);if(!p||!window.confirm("Load saved project and replace current workspace?"))return;if(!this._checkpoint())return;this.atelierData=protectWorkspaceState(this.actor,restoredActorData(p.data));this._projectId=p.id;await this._save();await this.render({force:true});}
   static async onProjectDelete(){if(!isGM()||!this.isWorkspace)return;const id=this.element?.querySelector('[name="projectId"]')?.value;if(!id||!window.confirm("Delete project? Source images will remain."))return;await game.user.setFlag(MOD,"projects",projectList().filter(p=>p.id!==id));this._projectId="";await this.render({force:true});}
+  static onLayerAdd(){
+    if(!isGM()||this._exporting||this._importing)return;
+    const FP=filePicker(),app=this;new FP({type:"image",callback:async path=>{
+      if(app.atelierData.layers.length>=12)return ui.notifications.warn("Maximum 12 image layers.");
+      if(!app._checkpoint())return;
+      app.atelierData.layers.push(normalizeLayer({src:path,label:baseName(path)}));await app._save();await app.render({force:true});
+    }}).browse().catch(e=>ui.notifications.error(e.message));
+  }
+  static async onLayerRemove(_e,t){const l=this.atelierData.layers.find(x=>x.id===t.dataset.id);if(!l||l.locked||!window.confirm("Remove layer? Source image remains.")||!this._checkpoint())return;this.atelierData.layers=this.atelierData.layers.filter(x=>x.id!==l.id);await this._save();await this.render({force:true});}
+  static async onLayerCopy(_e,t){const l=this.atelierData.layers.find(x=>x.id===t.dataset.id);if(!l||l.locked||this.atelierData.layers.length>=12||!this._checkpoint())return;const copy={...l,id:foundry.utils.randomID(),label:(l.label+" copy").slice(0,100),locked:false};this.atelierData.layers.splice(this.atelierData.layers.indexOf(l)+1,0,copy);await this._save();await this.render({force:true});}
+  static async onLayerUp(_e,t){if(!this._checkpoint()||!moveLayer(this.atelierData.layers,t.dataset.id,1))return;await this._save();await this.render({force:true});}
+  static async onLayerDown(_e,t){if(!this._checkpoint()||!moveLayer(this.atelierData.layers,t.dataset.id,-1))return;await this._save();await this.render({force:true});}
+  async _loadOverlays(){
+    const epoch=++this._overlayEpoch,imgs=new Map();
+    await Promise.all((this.atelierData.layers||[]).map(async l=>{try{imgs.set(l.src,await loadImage(l.src));}catch(e){ui.notifications.warn("Layer could not load: "+l.label);}}));
+    if(epoch===this._overlayEpoch)this._overlayImages=imgs;
+  }
+  _paintOverlays(ctx,S,stage){
+    for(const l of this.atelierData.layers||[]){
+      if(!l.visible||l.stage!==stage)continue;const img=this._overlayImages.get(l.src);if(!img)continue;
+      const w=S*l.scale,h=w*img.naturalHeight/img.naturalWidth;
+      ctx.save();ctx.translate(S/2+l.x*S,S/2+l.y*S);ctx.rotate(l.rotation*Math.PI/180);ctx.globalAlpha=l.opacity/100;ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();
+    }
+  }
   static onPixelReset(){if(!this.art||!this._checkpoint())return;this.art.pixel=normalizePixel(null);this._syncControls();this._draw();this._scheduleSave();}
   _pixelImage(image,art){
    if(!image||!art?.pixel)return image;
@@ -666,6 +707,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener("change", handler);
     });
 
+    root.querySelectorAll("[data-layer-field]").forEach(el=>{el.addEventListener("change",()=>{const id=el.closest("[data-layer-id]")?.dataset.layerId,l=this.atelierData.layers.find(x=>x.id===id),k=el.dataset.layerField;if(!l||l.locked&&k!=="locked"&&k!=="visible"||!this._checkpoint())return;const v=el.type==="checkbox"?el.checked:el.type==="number"||el.type==="range"?Number(el.value):el.value;Object.assign(l,normalizeLayer({...l,[k]:v}));this._draw();this._scheduleSave();if(k==="locked")this.render({force:true});});});
     root.querySelectorAll("[data-pixel]").forEach(el=>{el.addEventListener("change",()=>{if(!this.art||!this._checkpoint())return;const p=normalizePixel(this.art.pixel),k=el.dataset.pixel;if(k.startsWith("crop"))p.crop[Number(k.slice(4))]=Number(el.value)/100;else p[k]=el.type==="checkbox"?el.checked:Number(el.value);this.art.pixel=normalizePixel(p);this._syncControls();this._draw();this._scheduleSave();});});
     root.querySelectorAll("[data-align]").forEach(el=>{el.addEventListener("change",()=>{if(!this.art||!this._checkpoint())return;const n=Number(el.value);if(Number.isFinite(n))this.tf[el.dataset.align]=Math.max(-2,Math.min(2,n/100));this._markShared();this._syncControls();this._draw();this._scheduleSave();});});
     // Sliders and link checkbox
@@ -796,6 +838,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       tf.oy += (ev.clientY - this._drag.y) / rect.height;
       this._drag = { x: ev.clientX, y: ev.clientY };
       this._markShared();
+      this._syncControls();
       this._draw();
     });
     const endDrag = () => {
@@ -845,6 +888,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     await this._loadFrame();
     await this._loadBackground();
+    await this._loadOverlays();
     this._syncControls();
     this._draw();
   }
@@ -1294,6 +1338,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.fillRect(0,0,S,S);
       if(st.bgMode==="image"&&this._bgImg){const img=this._bgImg,w=Math.max(S,S*img.naturalWidth/img.naturalHeight)*st.bgZoom,h=w*img.naturalHeight/img.naturalWidth;ctx.save();ctx.filter=st.bgBlur?"blur("+st.bgBlur+"px)":"none";ctx.drawImage(img,(S-w)/2+st.bgX*S,(S-h)/2+st.bgY*S,w,h);ctx.restore();}
     }
+    if(st.bgTransparent!==true||st.showBackground!==undefined)this._paintOverlays(ctx,S,"behind");
     if (!image || st.showArt===false) return;
     const w = tf.scale * S;
     const h = w * ((image.naturalHeight||image.height) / (image.naturalWidth||image.width));
@@ -1375,6 +1420,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.restore();
     }
 
+    this._paintOverlays(ctx,S,"middle");
     if(st.showBorder!==false){
     const enhanced=st.borderOpacity!==100||st.glow>0||st.shadow>0||transformed||st.borderHue!==0;
     if(enhanced){ctx.save();if(transformed)this._borderTransform(ctx,S,st);ctx.globalAlpha=st.borderOpacity/100;if(st.borderHue)ctx.filter="hue-rotate("+st.borderHue+"deg)";if(st.showEffects!==false){if(st.glow>0){ctx.shadowColor=st.glowColor;ctx.shadowBlur=st.glow*S/512;}else if(st.shadow>0){ctx.shadowColor=st.shadowColor;ctx.shadowBlur=st.shadow*S/512;ctx.shadowOffsetY=st.shadow*S/1024;}}}
@@ -1392,6 +1438,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if(enhanced)ctx.restore();
     }
     if(st.showArt!==false)this._paintPopout(ctx,S,image,tf,edits,art?.popout);
+    this._paintOverlays(ctx,S,"front");
   }
 
   /* ---------- export ---------- */

@@ -1,5 +1,12 @@
 # Token Atelier
 
+## v0.6.0 — Custom layers and validation
+- Up to 12 custom image layers per Actor or Workspace, with independent position, size, rotation, opacity, visibility, lock, duplicate, delete and ordering.
+- Three layer stages: behind character (inside mask), above character, and above border. Core background/character/border ordering stays fixed. Layer settings persist in backups and projects; original image files are untouched.
+- Native numeric alignment updates when dragging. Automated logic and installer checks cover the new layer model.
+- Manual runtime checklist: in Foundry v13 and v14, open Workspace and Actor Sheet, switch tabs, resize, import a transparent portrait, test source eraser and color wand, rotate a custom border, add a layer in each stage, save/reopen, export PNG/WebP, inspect actual scene tokens and Token Variants, and test browser-supported WebM. Live Foundry runtime has not been tested by the automated suite.
+
+
 ## v0.5.0 — Image processing and advanced borders
 - Per-art, non-destructive manual eraser, connected-color magic wand, corner-connected background removal and four-edge crop. Uses source coordinates and caches processed images; processing resolution is capped at 1536 px. It is not AI segmentation.
 - Border offset, rotation, hue and independent clipping scale. Custom frame and clipping mask move/rotate together; shadow and glow (glow takes priority).
