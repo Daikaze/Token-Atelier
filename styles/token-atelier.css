@@ -288,3 +288,6 @@
 .token-atelier .tka-overlay summary img{width:36px;height:36px;object-fit:contain;}
 .token-atelier .tka-overlay summary span{flex:1;overflow-wrap:anywhere;}
 .token-atelier .tka-overlay .tka-row>button{flex:1 1 36px;}
+
+.token-atelier .tka-art[hidden]{display:none!important;}
+.token-atelier .tka-tabs{position:sticky;top:0;z-index:2;background:var(--color-bg-option,var(--color-bg, #777));}

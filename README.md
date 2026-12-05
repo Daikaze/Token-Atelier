@@ -1,5 +1,14 @@
 # Token Atelier
 
+## v1.0.0 — Editor release
+- Art search, copy/paste visual style between editors, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y, direct local PNG/WebP download and configurable WebP quality.
+- Optional registration of batch exports in the Averis Token Variants folder extension; no prototype or portrait updates during batch.
+- Experimental WebM modes: Pulse, Float, Sway, Spin, 1–6 seconds, 12/24/30 FPS. Browser encoding and alpha remain browser-dependent.
+- Image-cache LRU, fewer canvas allocations, stale image-load protection, export guards for loading/missing assets and invalid paths. Pop-out no longer redraws behind-character overlays.
+- 512 px default, GM-only and original assets preserved. Existing flag schema and projects remain compatible.
+- Automated mock/logic and installer tests are not live Foundry v13/v14 or browser rendering tests. Color-based background removal is not AI; core layer order is fixed. WebM remains experimental.
+
+
 ## v0.6.0 — Custom layers and validation
 - Up to 12 custom image layers per Actor or Workspace, with independent position, size, rotation, opacity, visibility, lock, duplicate, delete and ordering.
 - Three layer stages: behind character (inside mask), above character, and above border. Core background/character/border ordering stays fixed. Layer settings persist in backups and projects; original image files are untouched.

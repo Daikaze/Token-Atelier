@@ -43,7 +43,7 @@ class MockImage {
 }
 const createCanvas=()=>({
   width:512,height:512,
-  toBlob:cb=>cb(new Blob(['PNG'],{type:'image/png'})),
+  toBlob:(cb,type="image/png")=>cb(new Blob(["mock"],{type})),
   getContext:()=>({
     beginPath(){},arc(){},moveTo(){},arcTo(){},closePath(){},rect(){},save(){},restore(){},
     translate(){},rotate(){},drawImage(){},clearRect(){},clip(){},stroke(){},fillRect(){},
@@ -70,7 +70,7 @@ const ctx={
 };
 vm.createContext(ctx);
 vm.runInContext('String.prototype.slugify = function(){return this.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")};',ctx);
-vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData,normalizePixel,floodPixels,sourcePoint,normalizeLayers,moveLayer};',ctx);
+vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData,normalizePixel,floodPixels,sourcePoint,normalizeLayers,moveLayer,exportFolder,animationPose};',ctx);
 const {TokenAtelierApp: App, defaultState, restoredActorData}=ctx.TEST;
 const tasks=[];
 function test(label,cb){tasks.push([label,cb]);}
@@ -487,6 +487,17 @@ test('Layers roundtrip, bounded transforms and locked order',()=>{
  const layers=restoredActorData(state).layers;assert.equal(layers.length,2);assert.equal(layers[0].scale,4);assert.equal(layers[0].stage,"middle");assert.equal(ctx.TEST.moveLayer(layers,"a",1),false);
  layers[1].locked=false;assert.equal(ctx.TEST.moveLayer(layers,"a",1),true);assert.equal(layers[0].id,"b");
  assert.equal(ctx.TEST.normalizeLayers(Array.from({length:20},(_,i)=>({id:String(i),src:"layer.png"}))).length,12);
+});
+test('Export path validation and animation settings',()=>{
+ assert.equal(ctx.TEST.exportFolder(" /tokens/heroes/ "),"tokens/heroes");
+ assert.throws(()=>ctx.TEST.exportFolder("../tokens"));assert.throws(()=>ctx.TEST.exportFolder("https://example.com"));
+ const state=defaultState();state.style.webpQuality=999;state.style.animationSeconds=99;state.style.animationMode="float";state.style.batchVariants=true;
+ const o=restoredActorData(state);assert.equal(o.style.webpQuality,100);assert.equal(o.style.animationSeconds,6);assert.equal(o.style.animationMode,"float");assert.equal(o.style.batchVariants,true);
+ for(const mode of ["pulse","float","sway","spin"]){const a=ctx.TEST.animationPose(mode,0),b=ctx.TEST.animationPose(mode,1);assert.ok(Math.abs(a.scale-b.scale)<1e-8);assert.ok(Math.abs(a.y-b.y)<1e-8);assert.ok(Math.abs(Math.cos(a.rotation)-Math.cos(b.rotation))<1e-8);}
+});
+test('WebP actual MIME and missing layer guard',async()=>{
+ const app=new App(actor);app.atelierData.style.format="webp";app.atelierData.layers=[];app.atelierData.style.frame="ring";app.atelierData.style.bgTransparent=true;assert.equal((await app._pngBlob(createCanvas())).type,"image/webp");
+ app.atelierData.layers=[{src:"missing.png",visible:true}];await assert.rejects(app._pngBlob(createCanvas()),/visible layer/);
 });
 (async()=>{
  let failed=0;

@@ -49,7 +49,7 @@
   <div class="tka-right" aria-label="Token Atelier settings">
     <div class="tka-panel-heading"><h2>Token Settings</h2><small>Appearance, presets and export</small></div>
     <nav class="tka-tabs" role="tablist">{{#each tabs}}<button type="button" data-action="tab" data-tab="{{id}}" role="tab" aria-selected="{{active}}" class="{{#if active}}active{{/if}}">{{name}}</button>{{/each}}</nav>
-    <section data-tka-panel="art"><h3>Art</h3>
+    <section data-tka-panel="art"><h3>Art</h3><div class="tka-field"><label>Search art</label><input type="text" name="artSearch" placeholder="Filter by name"></div>
       <ul class="tka-arts">
         {{#each arts}}
         <li class="tka-art{{#if active}} active{{/if}}" data-action="select-art" data-id="{{id}}" role="button" tabindex="0" aria-label="Select art {{label}}" {{#if active}}aria-current="true"{{/if}}>
@@ -97,7 +97,7 @@
     </section>
 
     <section data-tka-panel="border">
-      <h3>Style</h3>
+      <h3>Style</h3><div class="tka-row"><button type="button" data-action="copy-style"><i class="fas fa-copy"></i> Copy style</button><button type="button" data-action="paste-style"><i class="fas fa-paste"></i> Paste style</button></div>
       <div class="tka-field">
         <label>Shape</label>
         <select data-bind="style.mask">
@@ -207,7 +207,7 @@
 
     <section data-tka-panel="export">
       <h3>Export</h3>
-      <div class="tka-field"><label>Format</label><select data-bind="style.format"><option value="png">PNG</option><option value="webp">WebP</option></select></div>
+      <div class="tka-field"><label>Format</label><select data-bind="style.format"><option value="png">PNG</option><option value="webp">WebP</option></select></div><div class="tka-field"><label>WebP quality</label><input type="range" min="10" max="100" step="1" data-bind="style.webpQuality" data-type="number"></div>
       <div class="tka-field">
         <label>Size</label>
         <select data-bind="style.size" data-type="number">
@@ -226,13 +226,14 @@
       <div class="tka-field tka-check">
         <label><input type="checkbox" data-bind="style.applyPortrait" {{#if workspace}}disabled{{/if}}> Also set as the actor's portrait</label>
       </div>
-      {{#unless workspace}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.updateScene"> Update linked tokens in current scene</label></div>{{#if variantAvailable}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.sendVariant"> Add to Averis Token Variants</label></div><div class="tka-field"><label>Variant folder</label><input type="text" data-bind="style.variantFolder" placeholder="Unfiled"></div>{{/if}}{{/unless}}
-      <div class="tka-row"><button type="button" data-action="bulk-actors">Export selected scene actors</button><button type="button" data-action="animated-export">Experimental WebM pulse</button></div>
+      {{#unless workspace}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.updateScene"> Update linked tokens in current scene</label></div>{{#if variantAvailable}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.sendVariant"> Add to Averis Token Variants</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.batchVariants"> Register batch exports as variants</label></div><div class="tka-field"><label>Variant folder</label><input type="text" data-bind="style.variantFolder" placeholder="Unfiled"></div>{{/if}}{{/unless}}
+      <div class="tka-row"><button type="button" data-action="bulk-actors">Export selected scene actors</button><button type="button" data-action="download-token"><i class="fas fa-download"></i> Download token</button></div>
       <div class="tka-row">
         <button type="button" class="tka-primary" data-action="export"><i class="fas fa-save"></i> Save selected token</button>
         <button type="button" data-action="export-all"><i class="fas fa-layer-group"></i> Export all arts</button>
       </div>
-      <p class="tka-description">{{#if workspace}}Exports save PNGs without changing any Actor.{{else}}Batch export creates PNGs only; it does not change the actor portrait or token image.{{/if}}</p>
+      <p class="tka-description">{{#if workspace}}Exports do not change any Actor.{{else}}Batch export never changes the actor portrait or prototype token; variant registration is optional.{{/if}}</p>
     </section>
+    <section data-tka-panel="export"><h3>Animated WebM (experimental)</h3><div class="tka-field"><label>Motion</label><select data-bind="style.animationMode"><option value="pulse">Pulse</option><option value="float">Float</option><option value="sway">Sway</option><option value="spin">Spin</option></select></div><div class="tka-field"><label>Seconds</label><input type="range" min="1" max="6" step="1" data-bind="style.animationSeconds" data-type="number"></div><div class="tka-field"><label>FPS</label><select data-bind="style.animationFPS" data-type="number"><option value="12">12</option><option value="24">24</option><option value="30">30</option></select></div><button type="button" data-action="animated-export"><i class="fas fa-film"></i> Export WebM</button><p class="tka-description">File only, maximum 512 px. Alpha transparency and WebM encoding depend on your browser.</p></section>
   </div>
 </div>

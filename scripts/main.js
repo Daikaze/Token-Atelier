@@ -62,17 +62,21 @@ function floodPixels(data,w,h,seeds,tolerance){
  }
  return removed;
 }
-const EXTRA_STYLE={format:"png",updateScene:false,sendVariant:false,variantFolder:"",borderOpacity:100,borderX:0,borderY:0,borderRotation:0,borderHue:0,maskScale:1,glow:0,shadow:0,shadowColor:"#000000",glowColor:"#c9a227",bgMode:"solid",bgColor2:"#555555",bgImage:"",bgZoom:1,bgX:0,bgY:0,bgBlur:0,showArt:true,showBorder:true,showBackground:true,showEffects:true};
+const EXTRA_STYLE={format:"png",webpQuality:90,animationMode:"pulse",animationSeconds:2,animationFPS:24,batchVariants:false,updateScene:false,sendVariant:false,variantFolder:"",borderOpacity:100,borderX:0,borderY:0,borderRotation:0,borderHue:0,maskScale:1,glow:0,shadow:0,shadowColor:"#000000",glowColor:"#c9a227",bgMode:"solid",bgColor2:"#555555",bgImage:"",bgZoom:1,bgX:0,bgY:0,bgBlur:0,showArt:true,showBorder:true,showBackground:true,showEffects:true};
 function extraStyle(source){
  const out={...EXTRA_STYLE};
- for(const [k,[min,max]] of Object.entries({borderOpacity:[0,100],borderX:[-.4,.4],borderY:[-.4,.4],borderRotation:[-180,180],borderHue:[-180,180],maskScale:[.25,1.5],glow:[0,30],shadow:[0,30],bgZoom:[.25,4],bgX:[-1,1],bgY:[-1,1],bgBlur:[0,30]}))if(typeof source?.[k]==="number"&&Number.isFinite(source[k]))out[k]=Math.max(min,Math.min(max,source[k]));
- for(const k of ["updateScene","sendVariant","showArt","showBorder","showBackground","showEffects"])if(typeof source?.[k]==="boolean")out[k]=source[k];
+ for(const [k,[min,max]] of Object.entries({webpQuality:[10,100],animationSeconds:[1,6],animationFPS:[12,30],borderOpacity:[0,100],borderX:[-.4,.4],borderY:[-.4,.4],borderRotation:[-180,180],borderHue:[-180,180],maskScale:[.25,1.5],glow:[0,30],shadow:[0,30],bgZoom:[.25,4],bgX:[-1,1],bgY:[-1,1],bgBlur:[0,30]}))if(typeof source?.[k]==="number"&&Number.isFinite(source[k]))out[k]=Math.max(min,Math.min(max,source[k]));
+ for(const k of ["updateScene","sendVariant","batchVariants","showArt","showBorder","showBackground","showEffects"])if(typeof source?.[k]==="boolean")out[k]=source[k];
  for(const k of ["glowColor","shadowColor","bgColor2"])if(typeof source?.[k]==="string"&&/^#[0-9a-f]{6}$/i.test(source[k]))out[k]=source[k];
  for(const k of ["variantFolder","bgImage"])if(typeof source?.[k]==="string")out[k]=source[k].slice(0,k==="variantFolder"?70:4096);
  if(["png","webp"].includes(source?.format))out.format=source.format;
+ if(["pulse","float","sway","spin"].includes(source?.animationMode))out.animationMode=source.animationMode;
+ out.animationFPS=Math.round(out.animationFPS);
  if(["solid","gradient","image"].includes(source?.bgMode))out.bgMode=source.bgMode;
  return out;
 }
+function exportFolder(v){const p=String(v??"").trim().replaceAll("\\","/").replace(/^\/+|\/+$/g,"")||"token-atelier";if(p.length>500||p.includes(":")||p.split("/").some(x=>x===".."||x==="."||!x)||/[\x00-\x1f]/.test(p))throw Error("Invalid export folder.");return p;}
+function animationPose(mode,phase){const a=phase*Math.PI*2;switch(mode){case "float":return {scale:.92,x:0,y:Math.sin(a)*.035,rotation:0};case "sway":return {scale:.9,x:0,y:0,rotation:Math.sin(a)*.08};case "spin":return {scale:.70,x:0,y:0,rotation:a};default:return {scale:.94+.06*(.5-.5*Math.cos(a)),x:0,y:0,rotation:0};}}
 function folderName(v){return String(v??"").trim().slice(0,70);}
 function filterLibrary(presets,query="",folder="",favorite=false){const q=query.trim().toLowerCase();return presets.filter(p=>(!q||[p.name,p.folder,p.style?.customFrame].some(x=>String(x??"").toLowerCase().includes(q)))&&(!folder||(p.folder||"Unfiled")===folder)&&(!favorite||p.favorite===true));}
 function projectList(){const p=game.user.getFlag(MOD,"projects");return Array.isArray(p)?p.filter(x=>x&&typeof x.name==="string"&&x.data&&typeof x.id==="string").slice(0,30):[];}
@@ -130,6 +134,7 @@ function protectWorkspaceState(actor, state) {
   if (actor.isTokenAtelierWorkspace) {
     state.style.applyToken = false;
     state.style.applyPortrait = false;
+    state.style.updateScene = false;state.style.sendVariant=false;state.style.batchVariants=false;
   }
   return state;
 }
@@ -150,7 +155,7 @@ function resolveSrc(src) {
 }
 
 function loadImage(src) {
-  if (imageCache.has(src)) return imageCache.get(src);
+  if (imageCache.has(src)) {const p=imageCache.get(src);imageCache.delete(src);imageCache.set(src,p);return p;}
   const promise = new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -158,7 +163,7 @@ function loadImage(src) {
     img.onerror = () => reject(new Error(`Could not load ${src}`));
     img.src = resolveSrc(src);
   });
-  promise.catch(() => imageCache.delete(src));
+  promise.catch(() => {if(imageCache.get(src)===promise)imageCache.delete(src);});
   imageCache.set(src, promise);
   while(imageCache.size>40)imageCache.delete(imageCache.keys().next().value);
   return promise;
@@ -429,6 +434,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._undo = []; this._redo = []; this._lastHistory = null;
     this._brushMode = "move"; this._brushRadius = .04; this._stroke = null;
     this.canvas = null;
+    this._prepareEpoch=0;this._frameEpoch=0;this._loading=false;this._assetError=false;this._artQuery="";
     this._overlayImages=new Map();this._overlayEpoch=0;
     this._pixelCache=new WeakMap();this._pixelBaseCache=new WeakMap();this._pixelError=false;
     this._tab="art";this._libraryQuery="";this._libraryFolder="";this._libraryFavorite=false;this._projectId="";this._bgImg=null;this._bgSrc="";
@@ -458,6 +464,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       "tab":TokenAtelierApp.onTab,"gallery-apply":TokenAtelierApp.onGalleryApply,"gallery-favorite":TokenAtelierApp.onGalleryFavorite,"gallery-folder":TokenAtelierApp.onGalleryFolder,"gallery-import":TokenAtelierApp.onGalleryImport,
       "project-save":TokenAtelierApp.onProjectSave,"project-load":TokenAtelierApp.onProjectLoad,"project-delete":TokenAtelierApp.onProjectDelete,
       "layer-add":TokenAtelierApp.onLayerAdd,"layer-remove":TokenAtelierApp.onLayerRemove,"layer-copy":TokenAtelierApp.onLayerCopy,"layer-up":TokenAtelierApp.onLayerUp,"layer-down":TokenAtelierApp.onLayerDown,
+      "download-token":TokenAtelierApp.onDownloadToken,"copy-style":TokenAtelierApp.onCopyStyle,"paste-style":TokenAtelierApp.onPasteStyle,
       "pixel-reset":TokenAtelierApp.onPixelReset,"animated-export":TokenAtelierApp.onAnimatedExport,
       "center-art":TokenAtelierApp.onCenterArt,"pick-background":TokenAtelierApp.onPickBackground,"bulk-actors":TokenAtelierApp.onBulkActors,
       "undo-edit": TokenAtelierApp.onUndoEdit,
@@ -571,6 +578,13 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.save();ctx.translate(S/2+l.x*S,S/2+l.y*S);ctx.rotate(l.rotation*Math.PI/180);ctx.globalAlpha=l.opacity/100;ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();
     }
   }
+  static onCopyStyle(){if(!isGM())return;TokenAtelierApp._styleClipboard=foundry.utils.deepClone(borderStyle(this.atelierData.style));ui.notifications.info("Visual style copied.");}
+  static async onPasteStyle(){if(!isGM()||!TokenAtelierApp._styleClipboard||!this._checkpoint())return;Object.assign(this.atelierData.style,foundry.utils.deepClone(TokenAtelierApp._styleClipboard));await this._save();await this.render({force:true});}
+  static async onDownloadToken(){
+    if(!isGM()||this._exporting||this._importing||this._loading||!this.art||!this._img)return;
+    this._exporting=true;let url;
+    try{this._draw();const blob=await this._pngBlob(this.canvas);const ext=blob.type==="image/webp"?"webp":"png";url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=slug(this.actor.name)+"-"+slug(this.art.label)+"."+ext;document.body.appendChild(a);a.click();a.remove();}catch(e){ui.notifications.error("Download failed: "+e.message);}finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);this._exporting=false;}
+  }
   static onPixelReset(){if(!this.art||!this._checkpoint())return;this.art.pixel=normalizePixel(null);this._syncControls();this._draw();this._scheduleSave();}
   _pixelImage(image,art){
    if(!image||!art?.pixel)return image;
@@ -599,17 +613,17 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if(st.sendVariant){if(!game.modules.get("token-variants")?.active){ui.notifications.warn("Token Variants is not active; file saved.");return;}await this.actor.setFlag("token-variants","averisFoldersV1",variantData(this.actor.getFlag("token-variants","averisFoldersV1"),path,st.variantFolder));}
   }
   static async onBulkActors(){
-    if(!isGM()||this._exporting||this._importing||!game.user.can("FILES_UPLOAD"))return;
+    if(!isGM()||this._exporting||this._importing||this._loading||!game.user.can("FILES_UPLOAD"))return;
     const actors=[...new Map((canvas.tokens?.controlled||[]).map(t=>t.actor).filter(a=>a?.isOwner&&a.img&&!a.isToken).map(a=>[a.id,a])).values()];
     if(!actors.length)return ui.notifications.warn("Select linked scene tokens first.");
     if(!window.confirm("Export "+actors.length+" actor portraits using current border? Actor documents will not change."))return;
-    this._exporting=true;let done=0;try{const folder=this.atelierData.style.folder||"token-atelier";await ensureFolder(folder);const used=await existingFilenames(folder);const temp=document.createElement("canvas");temp.width=temp.height=this.atelierData.style.size;
+    this._exporting=true;let done=0;try{const folder=exportFolder(this.atelierData.style.folder);await ensureFolder(folder);const used=await existingFilenames(folder);const temp=document.createElement("canvas");temp.width=temp.height=this.atelierData.style.size;
     for(const actor of actors)try{const img=await loadImage(actor.img);this._draw(temp,img,fitTransform(img),null);await this._uploadToken(await this._pngBlob(temp),folder,slug(actor.name)+"-token",used);done++;}catch(e){console.error(MOD,e);}ui.notifications.info("Exported "+done+"/"+actors.length+" actors; no actor images changed.");}catch(e){ui.notifications.error(e.message);}finally{this._exporting=false;}
   }
 
   // Editor history is session-local; never undoes exported files or actor images.
   _checkpoint(group = "") {
-    if (!isGM() || this._exporting || this._importing) return false;
+    if (!isGM() || this._exporting || this._importing || this._loading) return false;
     const now = Date.now();
     if (group && this._lastHistory?.group === group && now - this._lastHistory.time < 450) {
       this._lastHistory.time = now;
@@ -674,6 +688,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onRender(context, options) {
     const root = this.element;
+    root.addEventListener("keydown",ev=>{if(!isGM()||!(ev.ctrlKey||ev.metaKey)||ev.altKey||ev.target.closest("input,textarea,select,[contenteditable=true]"))return;const key=ev.key.toLowerCase();if(key==="z"||key==="y"){ev.preventDefault();ev.stopPropagation();if(key==="y"||ev.shiftKey)void this._historyStep(this._redo,this._undo);else void this._historyStep(this._undo,this._redo);}});
+    const artSearch=root.querySelector('[name="artSearch"]');if(artSearch){const filter=()=>{this._artQuery=artSearch.value;const q=this._artQuery.trim().toLowerCase();root.querySelectorAll(".tka-art").forEach(row=>{row.hidden=!(row.querySelector(".tka-label")?.value||"").toLowerCase().includes(q);});};artSearch.value=this._artQuery;artSearch.addEventListener("input",filter);filter();}
     // Make selectable image rows accessible without changing action handlers.
     root.querySelectorAll(".tka-art[data-action='select-art']").forEach(row => {
       row.addEventListener("keydown", event => {
@@ -703,7 +719,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         foundry.utils.setProperty(this.atelierData, el.dataset.bind, v);
         this._onStyleChanged(el.dataset.bind);
       };
-      el.addEventListener("input", handler);
+      if(el.type!=="text")el.addEventListener("input", handler);
       el.addEventListener("change", handler);
     });
 
@@ -869,39 +885,31 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._scheduleSave();
     }, { passive: false });
 
-    this._prepareCanvas();
+    void this._prepareCanvas();
   }
 
   async _prepareCanvas() {
-    const art = this.art;
-    this._img = null;
-    if (art) {
-      try {
-        this._img = await loadImage(art.src);
-      } catch (err) {
-        ui.notifications.warn(`Token Atelier: could not load ${art.src}`);
-      }
-    }
-    if (this._img && art.linked && !this.atelierData.shared.initialized) {
-      Object.assign(this.atelierData.shared, fitTransform(this._img), { initialized: true });
-      this._scheduleSave();
-    }
-    await this._loadFrame();
-    await this._loadBackground();
-    await this._loadOverlays();
-    this._syncControls();
-    this._draw();
+    const epoch=++this._prepareEpoch,art=this.art;
+    this._loading=true;this._img=null;this._assetError=false;
+    try{
+      if(art){const img=await loadImage(art.src);if(epoch!==this._prepareEpoch)return;this._img=img;}
+      if(this._img&&art.linked&&!this.atelierData.shared.initialized){Object.assign(this.atelierData.shared,fitTransform(this._img),{initialized:true});this._scheduleSave();}
+      await Promise.all([this._loadFrame(),this._loadBackground(),this._loadOverlays()]);
+      if(epoch!==this._prepareEpoch)return;this._syncControls();this._draw();
+    }catch(e){if(epoch===this._prepareEpoch){this._assetError=true;ui.notifications.error("Token Atelier: asset loading failed: "+e.message);}}
+    finally{if(epoch===this._prepareEpoch)this._loading=false;}
   }
 
   async _loadFrame() {
+    const epoch=++this._frameEpoch;
     const { frame, customFrame } = this.atelierData.style;
     this._frameImg = null;
     this._frameMask = null;
     if (frame !== "custom" || !customFrame) return;
     try {
-      this._frameImg = await loadImage(customFrame);
+      const img=await loadImage(customFrame);if(epoch!==this._frameEpoch)return;this._frameImg=img;
     } catch (err) {
-      ui.notifications.warn(`Token Atelier: could not load frame ${customFrame}`);
+      if(epoch===this._frameEpoch)ui.notifications.warn(`Token Atelier: could not load frame ${customFrame}`);
       return;
     }
     this._buildFrameMask();
@@ -1009,7 +1017,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static onSelectArt(event, target) {
     if (event.target.closest("input, button")) return;
     const id = target.dataset.id;
-    if (id === this.atelierData.active) return;
+    if (id === this.atelierData.active || this._exporting || this._importing || !isGM()) return;
+    if(!this.atelierData.arts.some(a=>a.id===id))return;
     this.atelierData.active = id;
     this._scheduleSave();
     this.render();
@@ -1338,7 +1347,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.fillRect(0,0,S,S);
       if(st.bgMode==="image"&&this._bgImg){const img=this._bgImg,w=Math.max(S,S*img.naturalWidth/img.naturalHeight)*st.bgZoom,h=w*img.naturalHeight/img.naturalWidth;ctx.save();ctx.filter=st.bgBlur?"blur("+st.bgBlur+"px)":"none";ctx.drawImage(img,(S-w)/2+st.bgX*S,(S-h)/2+st.bgY*S,w,h);ctx.restore();}
     }
-    if(st.bgTransparent!==true||st.showBackground!==undefined)this._paintOverlays(ctx,S,"behind");
+    if(st.includeBehind!==false)this._paintOverlays(ctx,S,"behind");
     if (!image || st.showArt===false) return;
     const w = tf.scale * S;
     const h = w * ((image.naturalHeight||image.height) / (image.naturalWidth||image.width));
@@ -1369,7 +1378,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if(pts.length>1){m.beginPath();m.moveTo(pts[0][0]*S,pts[0][1]*S);for(const p of pts.slice(1))m.lineTo(p[0]*S,p[1]*S);m.stroke();}
     }
     m.globalCompositeOperation="source-over";
-    this._paintArt(l,S,{bgTransparent:true},image,tf,edits);
+    this._paintArt(l,S,{bgTransparent:true,includeBehind:false},image,tf,edits);
     l.globalCompositeOperation="destination-in";l.drawImage(this._popMask,0,0);l.globalCompositeOperation="source-over";
     ctx.drawImage(this._popLayer,0,0);
   }
@@ -1390,7 +1399,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       // Trim the art to the frame's own window rather than a generic shape
       if (!this._layer) this._layer = document.createElement("canvas");
       const layer = this._layer;
-      layer.width = layer.height = S;
+      if(layer.width!==S||layer.height!==S)layer.width=layer.height=S;
       const lctx = layer.getContext("2d");
       lctx.clearRect(0, 0, S, S);
       this._paintArt(lctx, S, st, image, tf, edits);
@@ -1456,33 +1465,38 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _pngBlob(canvas) {
     return new Promise((resolve, reject) => {
       if(this._pixelError)return reject(new Error("Pixel processing failed; export aborted"));
-      try { const mime=this.atelierData.style.format==="webp"?"image/webp":"image/png";canvas.toBlob(b => (b&&b.type===mime ? resolve(b) : reject(new Error("Browser could not encode "+mime))), mime, .9); }
+      if(this._assetError)return reject(new Error("An asset failed to load; export aborted"));
+      const st=this.atelierData.style;
+      if(st.showBorder!==false&&st.frame==="custom"&&st.customFrame&&!this._frameImg)return reject(new Error("Custom border is not loaded"));
+      if(st.showBackground!==false&&!st.bgTransparent&&st.bgMode==="image"&&st.bgImage&&!this._bgImg)return reject(new Error("Background is not loaded"));
+      if(this.atelierData.layers.some(l=>l.visible&&!this._overlayImages.has(l.src)))return reject(new Error("A visible layer is not loaded"));
+      try { const mime=this.atelierData.style.format==="webp"?"image/webp":"image/png";canvas.toBlob(b => (b&&b.type===mime ? resolve(b) : reject(new Error("Browser could not encode "+mime))), mime, this.atelierData.style.webpQuality/100); }
       catch (err) { reject(err); }
     });
   }
 
   // Experimental, file-only recording: browser support and alpha vary by codec.
   static async onAnimatedExport(){
-    if(!isGM()||!this.actor.isOwner||this._exporting||this._importing||!this.art||!this._img||!game.user.can("FILES_UPLOAD"))return;
+    if(!isGM()||!this.actor.isOwner||this._exporting||this._importing||this._loading||!this.art||!this._img||!game.user.can("FILES_UPLOAD"))return;
     if(typeof MediaRecorder==="undefined"||typeof HTMLCanvasElement==="undefined"||!HTMLCanvasElement.prototype.captureStream)return ui.notifications.warn("This browser cannot record canvas video.");
     const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(m=>MediaRecorder.isTypeSupported(m));if(!mime)return ui.notifications.warn("No WebM encoder available.");
-    if(!window.confirm("Export a 2-second pulsing WebM. Transparent video depends on the browser encoder; actor images will not be changed."))return;
+    if(!window.confirm("Export animated WebM. Transparent video depends on the browser encoder; actor images will not be changed."))return;
     this._exporting=true;let stream,raf,rec;
     try{
-     const st=this.atelierData.style,folder=st.folder||"token-atelier";await ensureFolder(folder);const used=await existingFilenames(folder);
+     const st=this.atelierData.style,folder=exportFolder(st.folder),duration=st.animationSeconds*1000;await ensureFolder(folder);const used=await existingFilenames(folder);
      const source=document.createElement("canvas"),out=document.createElement("canvas"),S=Math.min(512,st.size);source.width=source.height=st.size;out.width=out.height=S;
-     this._draw(source);if(this._pixelError)throw Error("Pixel processing failed");
-     const c=out.getContext("2d");stream=out.captureStream(24);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1500000});
+     this._draw(source);await this._pngBlob(source); // Validate assets and origin before recording.
+     const c=out.getContext("2d");stream=out.captureStream(st.animationFPS);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1500000});
      const chunks=[];const finished=new Promise((resolve,reject)=>{rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};rec.onstop=()=>resolve(new Blob(chunks,{type:"video/webm"}));rec.onerror=e=>reject(e.error||Error("Recording failed"));});
-     const paint=t=>{const scale=.94+.06*(.5-.5*Math.cos(t*Math.PI*2/2000));const w=S*scale;c.clearRect(0,0,S,S);c.drawImage(source,(S-w)/2,(S-w)/2,w,w);};
-     paint(0);rec.start();const start=performance.now();const tick=now=>{const t=now-start;paint(Math.min(t,2000));if(t<2000&&rec.state==="recording")raf=requestAnimationFrame(tick);else if(rec.state==="recording")rec.stop();};raf=requestAnimationFrame(tick);
-     const timeout=setTimeout(()=>{if(rec.state==="recording")rec.stop();},3500);
+     const paint=t=>{const p=animationPose(st.animationMode,t/duration),w=S*p.scale;c.clearRect(0,0,S,S);c.save();c.translate(S*(.5+p.x),S*(.5+p.y));c.rotate(p.rotation);c.drawImage(source,-w/2,-w/2,w,w);c.restore();};
+     paint(0);rec.start();const start=performance.now();const tick=now=>{const t=now-start;paint(Math.min(t,duration));if(t<duration&&rec.state==="recording")raf=requestAnimationFrame(tick);else if(rec.state==="recording")rec.stop();};raf=requestAnimationFrame(tick);
+     const timeout=setTimeout(()=>{if(rec.state==="recording")rec.stop();},duration+1500);
      let blob;try{blob=await finished;}finally{clearTimeout(timeout);}
      if(!blob.size)throw Error("Empty WebM");const path=await this._uploadToken(blob,folder,slug(this.actor.name)+"-"+slug(this.art.label)+"-animated",used);ui.notifications.info("Saved experimental animated token: "+path);
     }catch(e){ui.notifications.error("Animated export failed: "+e.message);}finally{if(raf)cancelAnimationFrame(raf);if(rec?.state==="recording")rec.stop();stream?.getTracks().forEach(t=>t.stop());this._exporting=false;}
   }
   async _export() {
-    if (this._exporting) return ui.notifications.warn("Token Atelier: another export is already running.");
+    if (this._exporting || this._importing || this._loading) return ui.notifications.warn("Token Atelier: editor is busy.");
     if (!isGM() || !this.actor.isOwner) return ui.notifications.warn("Token Atelier is for Game Masters only.");
     const art = this.art;
     if (!art || !this._img) return ui.notifications.warn("Token Atelier: add and select some art first.");
@@ -1491,7 +1505,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._exporting = true;
     try {
       const st = this.atelierData.style;
-      const folder = (st.folder || "").trim().replace(/^\/+|\/+$/g, "") || "token-atelier";
+      const folder = exportFolder(st.folder);
       await ensureFolder(folder);
       const usedNames = await existingFilenames(folder);
       this._draw();
@@ -1517,7 +1531,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Export all art variants; never change the actor's portrait, token or active art. */
   async _exportAll() {
-    if (this._exporting) return ui.notifications.warn("Token Atelier: another export is already running.");
+    if (this._exporting || this._importing || this._loading) return ui.notifications.warn("Token Atelier: editor is busy.");
     if (!isGM() || !this.actor.isOwner) return ui.notifications.warn("Token Atelier is for Game Masters only.");
     if (!game.user.can("FILES_UPLOAD")) return ui.notifications.error("Token Atelier: file upload permission is required.");
     const arts = [...this.atelierData.arts];
@@ -1525,7 +1539,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._exporting = true;
     try {
     const st = this.atelierData.style;
-    const folder = (st.folder || "").trim().replace(/^\/+|\/+$/g, "") || "token-atelier";
+    const folder = exportFolder(st.folder);
     let usedNames;
     try {
       await ensureFolder(folder);
@@ -1538,21 +1552,22 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const temp = document.createElement("canvas");
     temp.width = temp.height = this.canvas.width;
     let saved = 0;
-    const failures = [];
+    const failures = [],variantPaths=[];
     for (const art of arts) {
       try {
         const image = await loadImage(art.src);
         const tf = art.linked ? this.atelierData.shared : art.tf;
         this._draw(temp, image, tf, art);
         const blob = await this._pngBlob(temp);
-        await this._uploadToken(blob, folder, `${slug(this.actor.name, "actor")}-${slug(art.label, "art")}`, usedNames);
-        saved++;
+        const path=await this._uploadToken(blob, folder, `${slug(this.actor.name, "actor")}-${slug(art.label, "art")}`, usedNames);
+        variantPaths.push(path);saved++;
       } catch (err) {
         failures.push(art.label);
         console.error(`${MOD} | Batch export failed for ${art.label}`, err);
       }
     }
-    // No actor.update: batch export is deliberately non-destructive.
+    if(st.batchVariants&&!this.isWorkspace&&variantPaths.length){try{if(!game.modules.get("token-variants")?.active)throw Error("Token Variants is not active");let d=this.actor.getFlag("token-variants","averisFoldersV1");for(const p of variantPaths)d=variantData(d,p,st.variantFolder);await this.actor.setFlag("token-variants","averisFoldersV1",d);}catch(e){ui.notifications.warn("Images saved; variant registration failed: "+e.message);}}
+    // No actor.update: batch export never changes prototype or portrait.
     if (failures.length) ui.notifications.warn(`Token Atelier: exported ${saved}/${arts.length}. Failed: ${failures.slice(0, 5).join(", ")}. See Console.`);
     else ui.notifications.info(`Token Atelier: exported all ${saved} images safely to ${folder}. Actor token was not changed.`);
     } finally {
