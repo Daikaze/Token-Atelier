@@ -26,5 +26,5 @@ jobs:
                   archive = z.read("token-atelier/" + path)
                   source = pathlib.Path(path).read_bytes()
                   assert archive == source, f"ZIP outdated: {path}"
-              assert json.loads(z.read("token-atelier/module.json"))["version"] == "0.4.0"
+              assert json.loads(z.read("token-atelier/module.json"))["version"] == "0.5.0"
           PY

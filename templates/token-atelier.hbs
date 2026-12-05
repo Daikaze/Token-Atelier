@@ -39,7 +39,7 @@
     </div>
     <section class="tka-editor-tools">
       <h3>Pop-Out Brush</h3>
-      <div class="tka-field"><label>Tool</label><select name="brushMode"><option value="move">Move / Zoom</option><option value="reveal">Reveal over border</option><option value="erase">Erase reveal</option></select></div>
+      <div class="tka-field"><label>Tool</label><select name="brushMode"><option value="move">Move / Zoom</option><option value="reveal">Reveal over border</option><option value="erase">Erase reveal</option><option value="source-erase">Manual art eraser</option><option value="wand">Magic wand</option></select></div>
       <div class="tka-field"><label>Brush size</label><input type="range" name="brushRadius" min="0.5" max="20" step="0.5" value="4"></div>
       <button type="button" data-action="clear-popout"><i class="fas fa-eraser"></i> Clear pop-out</button>
       <p class="tka-description">Paint over the border to reveal source pixels; erase to restore clipping. Best with transparent source art. Align first: brush positions stay on the canvas.</p>
@@ -76,6 +76,12 @@
       </div>
     </section>
 
+    <section data-tka-panel="art"><h3>Image Processing</h3><p class="tka-description">Non-destructive color removal. Best for solid backgrounds. Magic wand removes a connected similar-color region; choose the tool at left and click the art.</p>
+      <div class="tka-field tka-check"><label><input type="checkbox" data-pixel="auto"> Remove corner-connected background</label></div>
+      <div class="tka-field"><label>Tolerance</label><input type="range" min="0" max="150" step="1" data-pixel="tolerance"></div>
+      <div class="tka-field"><label>Crop Left (%)</label><input type="number" min="0" max="45" step="1" data-pixel="crop0"></div><div class="tka-field"><label>Crop Top (%)</label><input type="number" min="0" max="45" step="1" data-pixel="crop1"></div><div class="tka-field"><label>Crop Right (%)</label><input type="number" min="0" max="45" step="1" data-pixel="crop2"></div><div class="tka-field"><label>Crop Bottom (%)</label><input type="number" min="0" max="45" step="1" data-pixel="crop3"></div>
+      <p class="tka-description">Crop trims source edges without changing alignment.</p><button type="button" data-action="pixel-reset">Reset image processing</button>
+    </section>
     <section class="tka-editor-tools" data-tka-panel="effects">
       <h3>Image Adjustments <small>(selected art only)</small></h3>
       <div class="tka-field"><label>Brightness</label><input type="range" data-edit="brightness" min="0" max="200" step="1"></div>
@@ -126,6 +132,7 @@
         <input type="text" data-bind="style.customFrame" placeholder="PNG with a transparent middle">
         <button type="button" data-action="pick-frame" title="Browse"><i class="fas fa-file-import"></i></button>
       </div>
+      <div class="tka-field"><label>Border X</label><input type="range" min="-0.4" max="0.4" step="0.01" data-bind="style.borderX" data-type="number"></div><div class="tka-field"><label>Border Y</label><input type="range" min="-0.4" max="0.4" step="0.01" data-bind="style.borderY" data-type="number"></div><div class="tka-field"><label>Rotation</label><input type="range" min="-180" max="180" step="1" data-bind="style.borderRotation" data-type="number"></div><div class="tka-field"><label>Hue</label><input type="range" min="-180" max="180" step="1" data-bind="style.borderHue" data-type="number"></div><div class="tka-field"><label>Mask scale</label><input type="range" min="0.25" max="1.5" step="0.01" data-bind="style.maskScale" data-type="number"></div>
       <div class="tka-field"><label>Border opacity</label><input type="range" min="0" max="100" step="1" data-bind="style.borderOpacity" data-type="number"></div>
     </section>
     <section data-tka-panel="background"><h3>Background Editor</h3>
@@ -143,7 +150,7 @@
       <div class="tka-field"><label>Image</label><input type="text" data-bind="style.bgImage"><button type="button" data-action="pick-background"><i class="fas fa-file-import"></i></button></div>
       <div class="tka-field"><label>Zoom</label><input type="range" min="0.25" max="4" step="0.01" data-bind="style.bgZoom" data-type="number"></div><div class="tka-field"><label>Position X</label><input type="range" min="-1" max="1" step="0.01" data-bind="style.bgX" data-type="number"></div><div class="tka-field"><label>Position Y</label><input type="range" min="-1" max="1" step="0.01" data-bind="style.bgY" data-type="number"></div><div class="tka-field"><label>Blur</label><input type="range" min="0" max="30" step="1" data-bind="style.bgBlur" data-type="number"></div>
     </section>
-    <section data-tka-panel="effects"><h3>Border Effects</h3><div class="tka-field"><label>Outer glow</label><input type="range" min="0" max="30" step="1" data-bind="style.glow" data-type="number"></div><div class="tka-field"><label>Glow color</label><input type="color" data-bind="style.glowColor"></div></section>
+    <section data-tka-panel="effects"><h3>Border Effects</h3><div class="tka-field"><label>Outer glow</label><input type="range" min="0" max="30" step="1" data-bind="style.glow" data-type="number"></div><div class="tka-field"><label>Glow color</label><input type="color" data-bind="style.glowColor"></div><div class="tka-field"><label>Shadow</label><input type="range" min="0" max="30" step="1" data-bind="style.shadow" data-type="number"></div><div class="tka-field"><label>Shadow color</label><input type="color" data-bind="style.shadowColor"></div><p class="tka-description">Glow takes priority when both are enabled.</p></section>
     <section data-tka-panel="layers"><h3>Layer Visibility</h3><p class="tka-description">Fixed compositing order. Pop-out is above the border.</p><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showEffects"> Effects</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showBorder"> Border</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showArt"> Character</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showBackground"> Background</label></div></section>
     <section class="tka-presets" data-tka-panel="border">
       <h3>Border Gallery <small>(world / GM)</small></h3>
@@ -209,7 +216,7 @@
         <label><input type="checkbox" data-bind="style.applyPortrait" {{#if workspace}}disabled{{/if}}> Also set as the actor's portrait</label>
       </div>
       {{#unless workspace}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.updateScene"> Update linked tokens in current scene</label></div>{{#if variantAvailable}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.sendVariant"> Add to Averis Token Variants</label></div><div class="tka-field"><label>Variant folder</label><input type="text" data-bind="style.variantFolder" placeholder="Unfiled"></div>{{/if}}{{/unless}}
-      <div class="tka-row"><button type="button" data-action="bulk-actors">Export selected scene actors</button></div>
+      <div class="tka-row"><button type="button" data-action="bulk-actors">Export selected scene actors</button><button type="button" data-action="animated-export">Experimental WebM pulse</button></div>
       <div class="tka-row">
         <button type="button" class="tka-primary" data-action="export"><i class="fas fa-save"></i> Save selected token</button>
         <button type="button" data-action="export-all"><i class="fas fa-layer-group"></i> Export all arts</button>

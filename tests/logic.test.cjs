@@ -70,7 +70,7 @@ const ctx={
 };
 vm.createContext(ctx);
 vm.runInContext('String.prototype.slugify = function(){return this.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")};',ctx);
-vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData};',ctx);
+vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData,normalizePixel,floodPixels,sourcePoint};',ctx);
 const {TokenAtelierApp: App, defaultState, restoredActorData}=ctx.TEST;
 const tasks=[];
 function test(label,cb){tasks.push([label,cb]);}
@@ -472,6 +472,15 @@ test('Extra style roundtrip and safe WebP file naming',()=>{
 test('Variant integration preserves existing entries and restores removed image',()=>{
  const old={folders:[],assignments:[],imports:[{path:"old.png",name:"old"}],removed:["hero.webp"]};
  const d=ctx.TEST.variantData(old,"hero.webp","Combat");assert.equal(d.imports.length,2);assert.equal(d.removed.length,0);assert.equal(d.folders[0].name,"Combat");assert.equal(d.assignments[0].folder,d.folders[0].id);assert.equal(ctx.TEST.variantData(d,"hero.webp","Combat").imports.length,2);
+});
+test('Connected flood removes matching region but not isolated pixels',()=>{
+ const d=new Uint8ClampedArray([255,255,255,255,0,0,0,255,255,255,255,255]);
+ assert.equal(ctx.TEST.floodPixels(d,3,1,[[0,0]],10),1);assert.equal(d[3],0);assert.equal(d[7],255);assert.equal(d[11],255);
+});
+test('Source edits are validated and saved without modifying original art',()=>{
+ const state=defaultState();state.arts=[{id:"a",src:"hero.png",label:"Hero",tf:{},pixel:{auto:true,tolerance:999,crop:[.9,0,0,0],seeds:[[.2,.3]],erase:[]}}];
+ const art=restoredActorData(state).arts[0];assert.equal(art.src,"hero.png");assert.equal(art.pixel.tolerance,150);assert.equal(art.pixel.crop[0],.45);
+ const p=ctx.TEST.sourcePoint([.5,.5],{ox:0,oy:0,scale:1,rot:0},{naturalHeight:128,naturalWidth:128},{flipX:false,flipY:false});assert.equal(p[0],.5);assert.equal(p[1],.5);
 });
 (async()=>{
  let failed=0;

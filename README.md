@@ -1,5 +1,12 @@
 # Token Atelier
 
+## v0.5.0 — Image processing and advanced borders
+- Per-art, non-destructive manual eraser, connected-color magic wand, corner-connected background removal and four-edge crop. Uses source coordinates and caches processed images; processing resolution is capped at 1536 px. It is not AI segmentation.
+- Border offset, rotation, hue and independent clipping scale. Custom frame and clipping mask move/rotate together; shadow and glow (glow takes priority).
+- Experimental two-second pulsing WebM file export via browser MediaRecorder; limited to 512 px and browser-dependent transparency. Does not change Actor documents.
+- Fixed layer visibility from v0.4.0 remains; arbitrary layer ordering and AI segmentation are not included. Runtime compatibility with Foundry and the browser remains to be verified.
+
+
 ## v0.4.0 — Library, layout and export
 - Native tabs, visual border presets, folder labels, favorite filter, search, folder import and saved Workspace projects (up to 30).
 - Center art, numeric offsets and arrow nudging; background color, gradient or image with zoom/position/blur; border opacity and glow; fixed layer visibility.
