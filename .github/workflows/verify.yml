@@ -12,19 +12,26 @@ jobs:
         with:
           node-version: '22'
       - name: JavaScript syntax
-        run: node --check scripts/main.js
+        run: node --check scripts/main.js && node --check scripts/main-1.0.1.js
       - name: Regression tests
         run: node tests/logic.test.cjs
       - name: Installer archive matches source
         run: |
           python3 - <<'PY'
           import json, zipfile, pathlib
-          expected = ["module.json", "scripts/main.js", "styles/token-atelier.css", "templates/token-atelier.hbs", "lang/en.json", "README.md"]
-          with zipfile.ZipFile("dist/token-atelier.zip") as z:
+          expected = ["module.json","scripts/main-1.0.1.js","styles/token-atelier-1.0.1.css","templates/token-atelier-1.0.1.hbs","lang/en.json","README.md"]
+          for original, versioned in [("scripts/main.js","scripts/main-1.0.1.js"),("styles/token-atelier.css","styles/token-atelier-1.0.1.css"),("templates/token-atelier.hbs","templates/token-atelier-1.0.1.hbs")]:
+              assert pathlib.Path(original).read_bytes() == pathlib.Path(versioned).read_bytes()
+          manifest = json.loads(pathlib.Path("module.json").read_text())
+          assert manifest["esmodules"] == ["scripts/main-1.0.1.js"] and manifest["styles"] == ["styles/token-atelier-1.0.1.css"]
+          assert manifest["download"].endswith("/dist/token-atelier-1.0.1.zip")
+          assert "templates/token-atelier-1.0.1.hbs" in pathlib.Path("scripts/main-1.0.1.js").read_text()
+          assert 'data-action="tab"' in pathlib.Path("templates/token-atelier-1.0.1.hbs").read_text()
+          with zipfile.ZipFile("dist/token-atelier-1.0.1.zip") as z:
               assert z.testzip() is None
               for path in expected:
                   archive = z.read("token-atelier/" + path)
                   source = pathlib.Path(path).read_bytes()
                   assert archive == source, f"ZIP outdated: {path}"
-              assert json.loads(z.read("token-atelier/module.json"))["version"] == "1.0.0"
+              assert json.loads(z.read("token-atelier/module.json"))["version"] == "1.0.1"
           PY

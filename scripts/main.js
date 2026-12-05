@@ -482,11 +482,11 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   static PARTS = {
-    main: { template: `modules/${MOD}/templates/token-atelier.hbs` }
+    main: { template: `modules/${MOD}/templates/token-atelier-1.0.1.hbs` }
   };
 
   get title() {
-    return `${game.i18n.localize("TOKEN_ATELIER.Title")}: ${this.actor.name}`;
+    return `${game.i18n.localize("TOKEN_ATELIER.Title")} v1.0.1: ${this.actor.name}`;
   }
 
   get isWorkspace() {
@@ -699,6 +699,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     });
     this._showTab();
+    // The loaded template must match the script, otherwise stale files cannot silently render.
+    if (!root.querySelector(".tka-tabs") || !root.querySelector("[data-tka-panel]")) { ui.notifications.error("Token Atelier v1.0.1: stale template detected. Restart Foundry and reload the browser."); return; }
     const search=root.querySelector('[name="libraryQuery"]'),folder=root.querySelector('[name="libraryFolder"]'),fav=root.querySelector('[name="libraryFavorite"]');
     if(search){search.value=this._libraryQuery;search.addEventListener("input",()=>this._filterGallery());}if(folder){folder.value=this._libraryFolder;folder.addEventListener("change",()=>this._filterGallery());}if(fav){fav.checked=this._libraryFavorite;fav.addEventListener("change",()=>this._filterGallery());}this._filterGallery();
     this.canvas = root.querySelector("canvas");

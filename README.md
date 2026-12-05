@@ -1,5 +1,10 @@
 # Token Atelier
 
+## v1.0.1 — Cache-safe installation
+- Version-specific ZIP, JavaScript, stylesheet and template paths prevent stale assets from an older install being silently reused. The app title and settings panel display the build version.
+- Native layout guards preserve square preview and the separate workspace notice row. No actor, project or preset data is migrated or removed.
+- Update in Foundry Setup, restart the Foundry server, then reload the browser. If the title does not say v1.0.1, the old package is still running. Manual installation: extract the versioned ZIP into the existing Data/modules/token-atelier directory structure after backing up.
+
 ## v1.0.0 — Editor release
 - Art search, copy/paste visual style between editors, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y, direct local PNG/WebP download and configurable WebP quality.
 - Optional registration of batch exports in the Averis Token Variants folder extension; no prototype or portrait updates during batch.

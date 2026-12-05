@@ -291,3 +291,10 @@
 
 .token-atelier .tka-art[hidden]{display:none!important;}
 .token-atelier .tka-tabs{position:sticky;top:0;z-index:2;background:var(--color-bg-option,var(--color-bg, #777));}
+
+/* v1.0.1: protect the native layout from generic Foundry flex/canvas rules. */
+.token-atelier .tka-root.tka-workspace > .tka-workspace-notice {grid-row:1;grid-column:1 / -1;align-self:start;flex-shrink:0;position:relative;}
+.token-atelier .tka-root > .tka-left,.token-atelier .tka-root > .tka-right {min-height:0;min-width:0;}
+.token-atelier .tka-root .tka-canvas-wrap {width:min(100%,420px);height:auto;aspect-ratio:1 / 1;flex:0 0 auto;}
+.token-atelier .tka-root .tka-canvas-wrap > canvas.tka-canvas {width:100%;height:100%;max-width:none;max-height:none;min-height:0;object-fit:contain;}
+@container token-atelier (max-width:750px){.token-atelier .tka-root .tka-canvas-wrap{width:min(100%,350px);}}

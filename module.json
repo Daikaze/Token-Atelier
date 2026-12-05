@@ -2,7 +2,7 @@
   "id": "token-atelier",
   "title": "Token Atelier",
   "description": "A token maker for actors. Align one piece of art, and the alignment is remembered so alternate art of the same character (other expressions, outfits) lines up the same way.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "compatibility": {
     "minimum": "13",
     "verified": "14"
@@ -13,10 +13,10 @@
     }
   ],
   "esmodules": [
-    "scripts/main.js"
+    "scripts/main-1.0.1.js"
   ],
   "styles": [
-    "styles/token-atelier.css"
+    "styles/token-atelier-1.0.1.css"
   ],
   "languages": [
     {
@@ -38,5 +38,5 @@
   },
   "url": "https://github.com/Daikaze/Token-Atelier",
   "manifest": "https://raw.githubusercontent.com/Daikaze/Token-Atelier/main/module.json",
-  "download": "https://raw.githubusercontent.com/Daikaze/Token-Atelier/main/dist/token-atelier.zip"
+  "download": "https://raw.githubusercontent.com/Daikaze/Token-Atelier/main/dist/token-atelier-1.0.1.zip"
 }
