@@ -1,5 +1,13 @@
 # Token Atelier
 
+## v0.4.0 — Library, layout and export
+- Native tabs, visual border presets, folder labels, favorite filter, search, folder import and saved Workspace projects (up to 30).
+- Center art, numeric offsets and arrow nudging; background color, gradient or image with zoom/position/blur; border opacity and glow; fixed layer visibility.
+- PNG / WebP export, optional linked-token updates in current scene and optional Averis Token Variants folder registration on single actor export; batch selected world-actor portrait export is file-only.
+- 40-entry source image cache; no persistent scene effects. Original art is not modified. 512 px remains default.
+- Full movable/reorderable layers, AI background removal, pixel editing and animated export are not included. Foundry runtime testing is still required.
+
+
 ## v0.3.2 — Workspace layout fix
 - Workspace notice occupies a dedicated auto-height grid row, with both editor panels aligned below it.
 - Preview remains square while resizing or scrolling; panel content no longer compresses the canvas or section headings. Both columns scroll independently; narrow windows use a single scrolling column.

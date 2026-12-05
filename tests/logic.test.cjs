@@ -70,7 +70,7 @@ const ctx={
 };
 vm.createContext(ctx);
 vm.runInContext('String.prototype.slugify = function(){return this.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")};',ctx);
-vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter};',ctx);
+vm.runInContext(code + '\n;globalThis.TEST = {TokenAtelierApp,defaultState,restoredActorData,nextAvailableName,existingFilenames,planArtImport,uniqueImageFilename,isImportableImage,openAtelierFromSceneControls,normalizeEdits,normalizeStrokes,imageFilter,extraStyle,filterLibrary,variantData};',ctx);
 const {TokenAtelierApp: App, defaultState, restoredActorData}=ctx.TEST;
 const tasks=[];
 function test(label,cb){tasks.push([label,cb]);}
@@ -459,6 +459,19 @@ test('Editor undo and redo preserve actor state without touching prototype token
   await App.onUndoEdit.call(app);assert.equal(app.atelierData.style.ringWidth,before);
   await App.onRedoEdit.call(app);assert.equal(app.atelierData.style.ringWidth,7);
   assert.equal(actor.updates.length,updates);
+});
+test('Library folder, favorite and search filters',()=>{
+ const p=[{name:"Monk",folder:"Class",favorite:true,style:{}},{name:"Ice",folder:"Affinity",style:{}}];
+ assert.equal(ctx.TEST.filterLibrary(p,"mon","Class",true).length,1);assert.equal(ctx.TEST.filterLibrary(p,"","Affinity",true).length,0);
+});
+test('Extra style roundtrip and safe WebP file naming',()=>{
+ const s=defaultState();s.style.format="webp";s.style.bgMode="gradient";s.style.borderOpacity=200;
+ const out=restoredActorData(s);assert.equal(out.style.format,"webp");assert.equal(out.style.bgMode,"gradient");assert.equal(out.style.borderOpacity,100);
+ assert.equal(ctx.TEST.nextAvailableName("hero",new Set(["hero.webp"]),"webp"),"hero-2.webp");
+});
+test('Variant integration preserves existing entries and restores removed image',()=>{
+ const old={folders:[],assignments:[],imports:[{path:"old.png",name:"old"}],removed:["hero.webp"]};
+ const d=ctx.TEST.variantData(old,"hero.webp","Combat");assert.equal(d.imports.length,2);assert.equal(d.removed.length,0);assert.equal(d.folders[0].name,"Combat");assert.equal(d.assignments[0].folder,d.folders[0].id);assert.equal(ctx.TEST.variantData(d,"hero.webp","Combat").imports.length,2);
 });
 (async()=>{
  let failed=0;

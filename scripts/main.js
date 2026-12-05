@@ -19,6 +19,29 @@ const OPEN_ACTION = "tokenAtelierOpen";
 const isGM = () => game.user?.isGM === true;
 const DEFAULT_TF = { ox: 0, oy: 0, scale: 1, rot: 0 };
 const imageCache = new Map();
+const EXTRA_STYLE={format:"png",updateScene:false,sendVariant:false,variantFolder:"",borderOpacity:100,glow:0,glowColor:"#c9a227",bgMode:"solid",bgColor2:"#555555",bgImage:"",bgZoom:1,bgX:0,bgY:0,bgBlur:0,showArt:true,showBorder:true,showBackground:true,showEffects:true};
+function extraStyle(source){
+ const out={...EXTRA_STYLE};
+ for(const [k,[min,max]] of Object.entries({borderOpacity:[0,100],glow:[0,30],bgZoom:[.25,4],bgX:[-1,1],bgY:[-1,1],bgBlur:[0,30]}))if(typeof source?.[k]==="number"&&Number.isFinite(source[k]))out[k]=Math.max(min,Math.min(max,source[k]));
+ for(const k of ["updateScene","sendVariant","showArt","showBorder","showBackground","showEffects"])if(typeof source?.[k]==="boolean")out[k]=source[k];
+ for(const k of ["glowColor","bgColor2"])if(typeof source?.[k]==="string"&&/^#[0-9a-f]{6}$/i.test(source[k]))out[k]=source[k];
+ for(const k of ["variantFolder","bgImage"])if(typeof source?.[k]==="string")out[k]=source[k].slice(0,k==="variantFolder"?70:4096);
+ if(["png","webp"].includes(source?.format))out.format=source.format;
+ if(["solid","gradient","image"].includes(source?.bgMode))out.bgMode=source.bgMode;
+ return out;
+}
+function folderName(v){return String(v??"").trim().slice(0,70);}
+function filterLibrary(presets,query="",folder="",favorite=false){const q=query.trim().toLowerCase();return presets.filter(p=>(!q||[p.name,p.folder,p.style?.customFrame].some(x=>String(x??"").toLowerCase().includes(q)))&&(!folder||(p.folder||"Unfiled")===folder)&&(!favorite||p.favorite===true));}
+function projectList(){const p=game.user.getFlag(MOD,"projects");return Array.isArray(p)?p.filter(x=>x&&typeof x.name==="string"&&x.data&&typeof x.id==="string").slice(0,30):[];}
+function variantData(old,path,folder){
+ const d=foundry.utils.deepClone(old&&typeof old==="object"?old:{});
+ for(const k of ["folders","assignments","imports","removed"])if(!Array.isArray(d[k]))d[k]=[];
+ const name=baseName(path),key=JSON.stringify([path,name]);if(!d.imports.some(x=>x.path===path&&x.name===name))d.imports.push({path,name});
+ const decode=p=>{try{return decodeURI(p);}catch{return p;}};
+ d.removed=d.removed.filter(p=>decode(p)!==decode(path));
+ if(folderName(folder)){let item=d.folders.find(x=>x.name.toLowerCase()===folderName(folder).toLowerCase());if(!item){item={id:foundry.utils.randomID(),name:folderName(folder)};d.folders.push(item);}d.assignments=d.assignments.filter(x=>x.key!==key);d.assignments.push({key,folder:item.id});}
+ return d;
+}
 const EDIT_DEFAULTS = { brightness:100, contrast:100, saturation:100, hue:0, opacity:100, grayscale:0, flipX:false, flipY:false };
 const EDIT_RANGES = { brightness:[0,200], contrast:[0,200], saturation:[0,200], hue:[-180,180], opacity:[0,100], grayscale:[0,100] };
 const MAX_STROKES = 100;
@@ -94,6 +117,7 @@ function loadImage(src) {
   });
   promise.catch(() => imageCache.delete(src));
   imageCache.set(src, promise);
+  while(imageCache.size>40)imageCache.delete(imageCache.keys().next().value);
   return promise;
 }
 
@@ -194,6 +218,7 @@ function defaultState() {
     arts: [],
     shared: { ...DEFAULT_TF, initialized: false },
     style: {
+      ...EXTRA_STYLE,
       mask: "circle",
       frame: "ring",
       ringColor: "#c9a227",
@@ -227,13 +252,14 @@ function loadState(actor) {
   const stored = actor.getFlag(MOD, "data");
   if (!stored) return base;
   const state = foundry.utils.mergeObject(base, foundry.utils.deepClone(stored), { inplace: false });
+  Object.assign(state.style,extraStyle(state.style));
   state.style.borderScale = normalizeBorderScale(state.style.borderScale);
   if (!state.arts.some(a => a.id === state.active)) state.active = state.arts[0]?.id ?? null;
   return state;
 }
 
 /** Border presets are global to the world and never replace actor-specific data. */
-const PRESET_STYLE_KEYS = ["mask", "frame", "ringColor", "ringWidth", "borderScale", "bgTransparent", "bgColor", "customFrame"];
+const PRESET_STYLE_KEYS = ["mask", "frame", "ringColor", "ringWidth", "borderScale", "bgTransparent", "bgColor", "customFrame","borderOpacity","glow","glowColor","bgMode","bgColor2","bgImage","bgZoom","bgX","bgY","bgBlur","showArt","showBorder","showBackground","showEffects"];
 
 function borderStyle(style) {
   const output = {};
@@ -247,10 +273,10 @@ function getBorderPresets() {
 }
 
 /** Build a non-overwriting filename, using a shared set during batch operations. */
-function nextAvailableName(stem, used) {
-  let name = `${stem}.png`;
+function nextAvailableName(stem, used, extension="png") {
+  let name = `${stem}.${extension}`;
   let i = 2;
-  while (used.has(name.toLowerCase())) name = `${stem}-${i++}.png`;
+  while (used.has(name.toLowerCase())) name = `${stem}-${i++}.${extension}`;
   used.add(name.toLowerCase());
   return name;
 }
@@ -296,6 +322,7 @@ function restoredActorData(source) {
   out.active = out.arts.some(a => a.id === source.active) ? source.active : out.arts[0]?.id ?? null;
   out.shared = { ...safeTransform(source.shared), initialized: source.shared?.initialized === true };
   const st = source.style;
+  Object.assign(out.style,extraStyle(st));
   if (["circle", "rounded", "square"].includes(st.mask)) out.style.mask = st.mask;
   if (["ring", "custom", "none"].includes(st.frame)) out.style.frame = st.frame;
   for (const k of ["ringColor", "bgColor"]) if (typeof st[k] === "string" && /^#[0-9a-f]{6}$/i.test(st[k])) out.style[k] = st[k];
@@ -355,6 +382,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this._undo = []; this._redo = []; this._lastHistory = null;
     this._brushMode = "move"; this._brushRadius = .04; this._stroke = null;
     this.canvas = null;
+    this._tab="art";this._libraryQuery="";this._libraryFolder="";this._libraryFavorite=false;this._projectId="";this._bgImg=null;this._bgSrc="";
   }
 
   static DEFAULT_OPTIONS = {
@@ -378,6 +406,9 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       "pick-frame": TokenAtelierApp.onPickFrame,
       "set-shared": TokenAtelierApp.onSetShared,
       "reset": TokenAtelierApp.onReset,
+      "tab":TokenAtelierApp.onTab,"gallery-apply":TokenAtelierApp.onGalleryApply,"gallery-favorite":TokenAtelierApp.onGalleryFavorite,"gallery-folder":TokenAtelierApp.onGalleryFolder,"gallery-import":TokenAtelierApp.onGalleryImport,
+      "project-save":TokenAtelierApp.onProjectSave,"project-load":TokenAtelierApp.onProjectLoad,"project-delete":TokenAtelierApp.onProjectDelete,
+      "center-art":TokenAtelierApp.onCenterArt,"pick-background":TokenAtelierApp.onPickBackground,"bulk-actors":TokenAtelierApp.onBulkActors,
       "undo-edit": TokenAtelierApp.onUndoEdit,
       "redo-edit": TokenAtelierApp.onRedoEdit,
       "reset-edits": TokenAtelierApp.onResetEdits,
@@ -418,6 +449,11 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext(options) {
     return {
       workspace: this.isWorkspace,
+      tabs:[["art","Art"],["border","Border"],["background","Background"],["effects","Effects"],["layers","Layers"],["projects","Projects"],["export","Export"]].map(([id,name])=>({id,name,active:this._tab===id})),
+      library:getBorderPresets().map(p=>({...p,thumb:p.style.customFrame?resolveSrc(p.style.customFrame):"",folder:p.folder||"Unfiled"})),
+      libraryFolders:[...new Set(getBorderPresets().map(p=>p.folder||"Unfiled"))].sort(),
+      projects:projectList().map(p=>({id:p.id,name:p.name,selected:p.id===this._projectId})),
+      variantAvailable:!!game.modules.get("token-variants")?.active,
       borderScalePercent: Math.round(normalizeBorderScale(this.atelierData.style.borderScale) * 100),
       presets: getBorderPresets().map(p => ({...p, selected: p.id === this._selectedPresetId})),
       arts: this.atelierData.arts.map(a => ({
@@ -427,6 +463,53 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         active: a.id === this.atelierData.active
       }))
     };
+  }
+
+  _showTab(){
+    const root=this.element;if(!root)return;
+    for(const el of root.querySelectorAll("[data-tka-panel]"))el.hidden=el.dataset.tkaPanel!==this._tab;
+    for(const el of root.querySelectorAll("[data-action='tab']")){const active=el.dataset.tab===this._tab;el.classList.toggle("active",active);el.setAttribute("aria-selected",String(active));}
+  }
+  static onTab(_event,target){this._tab=target.dataset.tab;this._showTab();}
+  _filterGallery(){
+    const root=this.element;if(!root)return;
+    const search=root.querySelector('[name="libraryQuery"]'),folder=root.querySelector('[name="libraryFolder"]'),fav=root.querySelector('[name="libraryFavorite"]');
+    if(search)this._libraryQuery=search.value;if(folder)this._libraryFolder=folder.value;if(fav)this._libraryFavorite=fav.checked;
+    const visible=new Set(filterLibrary(getBorderPresets(),this._libraryQuery,this._libraryFolder,this._libraryFavorite).map(p=>p.id));
+    for(const el of root.querySelectorAll("[data-gallery-id]"))el.hidden=!visible.has(el.dataset.galleryId);
+  }
+  static async onGalleryApply(_e,t){this._selectedPresetId=t.dataset.id;await TokenAtelierApp.onApplyPreset.call(this);}
+  static async onGalleryFavorite(_e,t){if(!isGM())return;await game.settings.set(MOD,"borderPresets",getBorderPresets().map(p=>p.id===t.dataset.id?{...p,favorite:!p.favorite}:p));await this.render({force:true});}
+  static async onGalleryFolder(_e,t){if(!isGM())return;const p=getBorderPresets().find(p=>p.id===t.dataset.id);if(!p)return;const name=window.prompt("Folder name (empty = Unfiled)",p.folder||"");if(name===null)return;await game.settings.set(MOD,"borderPresets",getBorderPresets().map(x=>x.id===p.id?{...x,folder:folderName(name)}:x));await this.render({force:true});}
+  static onGalleryImport(){
+    if(!isGM())return;const FP=filePicker(),app=this;
+    new FP({type:"folder",callback:async path=>{try{const result=await FP.browse("data",path,{}),presets=getBorderPresets(),seen=new Set(presets.map(p=>p.style.customFrame)),folder=folderName(path.split("/").filter(Boolean).pop()||"Imported");for(const src of (result.files||[]).filter(isImportableImage).slice(0,250)){if(seen.has(src))continue;seen.add(src);let name=baseName(src),i=2;while(presets.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=baseName(src)+" "+i++;presets.push({id:foundry.utils.randomID(),name,folder,favorite:false,style:{...borderStyle(defaultState().style),frame:"custom",customFrame:src}});}await game.settings.set(MOD,"borderPresets",presets);await app.render({force:true});}catch(e){ui.notifications.error("Border import failed: "+e.message);}}}).browse().catch(e=>ui.notifications.error(e.message));
+  }
+  static async onProjectSave(){
+    if(!isGM()||!this.isWorkspace||this._exporting||this._importing)return;
+    const name=folderName(this.element?.querySelector('[name="projectName"]')?.value);if(!name)return ui.notifications.warn("Enter a project name.");
+    const list=projectList(),old=list.find(p=>p.name.toLowerCase()===name.toLowerCase());if(old&&!window.confirm("Replace saved project "+old.name+"?"))return;
+    if(!old&&list.length>=30)return ui.notifications.warn("Maximum 30 saved projects.");
+    const data=foundry.utils.deepClone(this.atelierData);if(JSON.stringify(data).length>500000)return ui.notifications.warn("Project is too large.");
+    const item={id:old?.id||foundry.utils.randomID(),name,data};await game.user.setFlag(MOD,"projects",[...list.filter(p=>p.id!==item.id),item]);this._projectId=item.id;await this.render({force:true});
+  }
+  static async onProjectLoad(){if(!isGM()||!this.isWorkspace||this._exporting||this._importing)return;const p=projectList().find(x=>x.id===this.element?.querySelector('[name="projectId"]')?.value);if(!p||!window.confirm("Load saved project and replace current workspace?"))return;if(!this._checkpoint())return;this.atelierData=protectWorkspaceState(this.actor,restoredActorData(p.data));this._projectId=p.id;await this._save();await this.render({force:true});}
+  static async onProjectDelete(){if(!isGM()||!this.isWorkspace)return;const id=this.element?.querySelector('[name="projectId"]')?.value;if(!id||!window.confirm("Delete project? Source images will remain."))return;await game.user.setFlag(MOD,"projects",projectList().filter(p=>p.id!==id));this._projectId="";await this.render({force:true});}
+  static onCenterArt(){if(!this.art||!this._checkpoint())return;this.tf.ox=this.tf.oy=0;this._markShared();this._syncControls();this._draw();this._scheduleSave();}
+  static onPickBackground(){if(!isGM())return;const FP=filePicker();new FP({type:"image",callback:async path=>{if(!this._checkpoint())return;Object.assign(this.atelierData.style,{bgImage:path,bgMode:"image",bgTransparent:false});await this._save();await this.render({force:true});}}).browse().catch(e=>ui.notifications.error(e.message));}
+  async _loadBackground(){const src=this.atelierData.style.bgMode==="image"?this.atelierData.style.bgImage:"";this._bgSrc=src;this._bgImg=null;if(src)try{const img=await loadImage(src);if(this._bgSrc===src)this._bgImg=img;}catch(e){ui.notifications.warn("Background image could not load.");}}
+  async _applyExportExtras(path,st){
+    if(this.isWorkspace)return;
+    if(st.updateScene&&canvas.scene){const changes=(canvas.scene.tokens?.contents||[]).filter(t=>t.actorId===this.actor.id&&t.actorLink===true).map(t=>({_id:t.id,"texture.src":path}));if(changes.length)await canvas.scene.updateEmbeddedDocuments("Token",changes);}
+    if(st.sendVariant){if(!game.modules.get("token-variants")?.active){ui.notifications.warn("Token Variants is not active; file saved.");return;}await this.actor.setFlag("token-variants","averisFoldersV1",variantData(this.actor.getFlag("token-variants","averisFoldersV1"),path,st.variantFolder));}
+  }
+  static async onBulkActors(){
+    if(!isGM()||this._exporting||this._importing||!game.user.can("FILES_UPLOAD"))return;
+    const actors=[...new Map((canvas.tokens?.controlled||[]).map(t=>t.actor).filter(a=>a?.isOwner&&a.img&&!a.isToken).map(a=>[a.id,a])).values()];
+    if(!actors.length)return ui.notifications.warn("Select linked scene tokens first.");
+    if(!window.confirm("Export "+actors.length+" actor portraits using current border? Actor documents will not change."))return;
+    this._exporting=true;let done=0;try{const folder=this.atelierData.style.folder||"token-atelier";await ensureFolder(folder);const used=await existingFilenames(folder);const temp=document.createElement("canvas");temp.width=temp.height=this.atelierData.style.size;
+    for(const actor of actors)try{const img=await loadImage(actor.img);this._draw(temp,img,fitTransform(img),null);await this._uploadToken(await this._pngBlob(temp),folder,slug(actor.name)+"-token",used);done++;}catch(e){console.error(MOD,e);}ui.notifications.info("Exported "+done+"/"+actors.length+" actors; no actor images changed.");}catch(e){ui.notifications.error(e.message);}finally{this._exporting=false;}
   }
 
   // Editor history is session-local; never undoes exported files or actor images.
@@ -504,6 +587,9 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         row.click();
       });
     });
+    this._showTab();
+    const search=root.querySelector('[name="libraryQuery"]'),folder=root.querySelector('[name="libraryFolder"]'),fav=root.querySelector('[name="libraryFavorite"]');
+    if(search){search.value=this._libraryQuery;search.addEventListener("input",()=>this._filterGallery());}if(folder){folder.value=this._libraryFolder;folder.addEventListener("change",()=>this._filterGallery());}if(fav){fav.checked=this._libraryFavorite;fav.addEventListener("change",()=>this._filterGallery());}this._filterGallery();
     this.canvas = root.querySelector("canvas");
     this.canvas.width = this.canvas.height = this.atelierData.style.size;
 
@@ -526,6 +612,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener("change", handler);
     });
 
+    root.querySelectorAll("[data-align]").forEach(el=>{el.addEventListener("change",()=>{if(!this.art||!this._checkpoint())return;const n=Number(el.value);if(Number.isFinite(n))this.tf[el.dataset.align]=Math.max(-2,Math.min(2,n/100));this._markShared();this._syncControls();this._draw();this._scheduleSave();});});
     // Sliders and link checkbox
     root.querySelector('input[name="scale"]').addEventListener("input", ev => {
       if (!this._checkpoint("zoom")) return;
@@ -613,6 +700,8 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // Canvas interaction
     const canvas = this.canvas;
+    canvas.tabIndex=0;
+    canvas.addEventListener("keydown",ev=>{if(!this.art)return;const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[ev.key];if(!d||!this._checkpoint("nudge"))return;ev.preventDefault();const step=(ev.shiftKey?10:1)/canvas.width;this.tf.ox+=d[0]*step;this.tf.oy+=d[1]*step;this._markShared();this._syncControls();this._draw();this._scheduleSave();});
     const point=ev=>{
       const r=canvas.getBoundingClientRect();
       return [Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(ev.clientY-r.top)/r.height))];
@@ -693,6 +782,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._scheduleSave();
     }
     await this._loadFrame();
+    await this._loadBackground();
     this._syncControls();
     this._draw();
   }
@@ -786,6 +876,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (scale) scale.value = tf.scale;
     if (rot) rot.value = tf.rot;
     if (linked) linked.checked = this.art ? this.art.linked : true;
+    root.querySelectorAll("[data-align]").forEach(el=>{el.value=Math.round(tf[el.dataset.align]*1000)/10;});
     const edits=normalizeEdits(this.art?.edits);
     root.querySelectorAll("[data-edit]").forEach(el=>{el.disabled=!this.art;if(el.type==="checkbox")el.checked=edits[el.dataset.edit];else el.value=edits[el.dataset.edit];});
   }
@@ -801,6 +892,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (path === "style.customFrame" || path === "style.frame" || path === "style.size") {
       await this._loadFrame();
     }
+    if(path==="style.bgMode"||path==="style.bgImage")await this._loadBackground();
     this._draw();
     this._scheduleSave();
   }
@@ -1018,7 +1110,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const id = foundry.utils.randomID();
     try {
-      await game.settings.set(MOD, "borderPresets", [...presets, { id, name, style: borderStyle(this.atelierData.style) }]);
+      await game.settings.set(MOD, "borderPresets", [...presets, { id, name, folder:folderName(this.element.querySelector('[name="presetFolder"]')?.value),favorite:false, style: borderStyle(this.atelierData.style) }]);
       this._selectedPresetId = id;
       await this.render({ force: true });
       ui.notifications.info(`Token Atelier: saved border preset "${name}".`);
@@ -1133,11 +1225,13 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _paintArt(ctx, S, st, image = this._img, tf = this.tf, edits = EDIT_DEFAULTS) {
-    if (!st.bgTransparent) {
-      ctx.fillStyle = st.bgColor;
-      ctx.fillRect(0, 0, S, S);
+    if (!st.bgTransparent && st.showBackground!==false) {
+      ctx.fillStyle=st.bgColor;
+      if(st.bgMode==="gradient"){const g=ctx.createLinearGradient(0,0,S,S);g.addColorStop(0,st.bgColor);g.addColorStop(1,st.bgColor2);ctx.fillStyle=g;}
+      ctx.fillRect(0,0,S,S);
+      if(st.bgMode==="image"&&this._bgImg){const img=this._bgImg,w=Math.max(S,S*img.naturalWidth/img.naturalHeight)*st.bgZoom,h=w*img.naturalHeight/img.naturalWidth;ctx.save();ctx.filter=st.bgBlur?"blur("+st.bgBlur+"px)":"none";ctx.drawImage(img,(S-w)/2+st.bgX*S,(S-h)/2+st.bgY*S,w,h);ctx.restore();}
     }
-    if (!image) return;
+    if (!image || st.showArt===false) return;
     const w = tf.scale * S;
     const h = w * (image.naturalHeight / image.naturalWidth);
     ctx.save();
@@ -1211,6 +1305,9 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ctx.restore();
     }
 
+    if(st.showBorder!==false){
+    const enhanced=st.borderOpacity!==100||st.glow>0;
+    if(enhanced){ctx.save();ctx.globalAlpha=st.borderOpacity/100;if(st.showEffects!==false&&st.glow>0){ctx.shadowColor=st.glowColor;ctx.shadowBlur=st.glow*S/512;}}
     if (st.frame === "ring" && st.ringWidth > 0) {
       const lw = (st.ringWidth / 100) * size;
       ctx.save();
@@ -1222,15 +1319,18 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } else if (st.frame === "custom" && this._frameImg) {
       ctx.drawImage(this._frameImg, inset, inset, size, size);
     }
-    this._paintPopout(ctx,S,image,tf,edits,art?.popout);
+    if(enhanced)ctx.restore();
+    }
+    if(st.showArt!==false)this._paintPopout(ctx,S,image,tf,edits,art?.popout);
   }
 
   /* ---------- export ---------- */
 
   /** Save an image to Foundry without overwriting an existing filename. */
   async _uploadToken(blob, folder, stem, usedNames) {
-    const name = nextAvailableName(stem, usedNames);
-    const file = new File([blob], name, { type: "image/png" });
+    const ext=blob.type==="image/webp"?"webp":"png";
+    const name = nextAvailableName(stem, usedNames,ext);
+    const file = new File([blob], name, { type: blob.type||"image/png" });
     const response = await filePicker().upload("data", folder, file, {}, { notify: false });
     if (!response?.path) throw new Error(`Upload returned no path for ${name}`);
     return response.path;
@@ -1238,7 +1338,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _pngBlob(canvas) {
     return new Promise((resolve, reject) => {
-      try { canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Empty image"))), "image/png"); }
+      try { const mime=this.atelierData.style.format==="webp"?"image/webp":"image/png";canvas.toBlob(b => (b&&b.type===mime ? resolve(b) : reject(new Error("Browser could not encode "+mime))), mime, .9); }
       catch (err) { reject(err); }
     });
   }
@@ -1265,6 +1365,7 @@ class TokenAtelierApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (st.applyToken) update["prototypeToken.texture.src"] = path;
         if (st.applyPortrait) update.img = path;
         if (Object.keys(update).length) await this.actor.update(update);
+        try{await this._applyExportExtras(path,st);}catch(e){ui.notifications.warn("File saved; optional scene/variant update failed: "+e.message);}
       }
       await this._save();
       ui.notifications.info(`Token Atelier: safely saved ${path}`);

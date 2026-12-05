@@ -15,7 +15,8 @@
     <div class="tka-canvas-wrap">
       <canvas class="tka-canvas"></canvas>
     </div>
-    <p class="tka-hint">Changes to the preview save automatically.</p>
+    <p class="tka-hint">Focus preview and use arrow keys to nudge (Shift = 10 px).</p>
+    <div class="tka-field"><label>Art X / Y (%)</label><input type="number" data-align="ox" min="-200" max="200" step=".1" aria-label="Art X"><input type="number" data-align="oy" min="-200" max="200" step=".1" aria-label="Art Y"><button type="button" data-action="center-art" title="Center art"><i class="fas fa-crosshairs"></i></button></div>
 
     <div class="tka-field">
       <label for="tka-zoom">Zoom</label>
@@ -47,8 +48,8 @@
 
   <div class="tka-right" aria-label="Token Atelier settings">
     <div class="tka-panel-heading"><h2>Token Settings</h2><small>Appearance, presets and export</small></div>
-    <section>
-      <h3>Art</h3>
+    <nav class="tka-tabs" role="tablist">{{#each tabs}}<button type="button" data-action="tab" data-tab="{{id}}" role="tab" aria-selected="{{active}}" class="{{#if active}}active{{/if}}">{{name}}</button>{{/each}}</nav>
+    <section data-tka-panel="art"><h3>Art</h3>
       <ul class="tka-arts">
         {{#each arts}}
         <li class="tka-art{{#if active}} active{{/if}}" data-action="select-art" data-id="{{id}}" role="button" tabindex="0" aria-label="Select art {{label}}" {{#if active}}aria-current="true"{{/if}}>
@@ -75,7 +76,7 @@
       </div>
     </section>
 
-    <section class="tka-editor-tools">
+    <section class="tka-editor-tools" data-tka-panel="effects">
       <h3>Image Adjustments <small>(selected art only)</small></h3>
       <div class="tka-field"><label>Brightness</label><input type="range" data-edit="brightness" min="0" max="200" step="1"></div>
       <div class="tka-field"><label>Contrast</label><input type="range" data-edit="contrast" min="0" max="200" step="1"></div>
@@ -89,7 +90,7 @@
       <p class="tka-description">Drag local image files onto this window to import.</p>
     </section>
 
-    <section>
+    <section data-tka-panel="border">
       <h3>Style</h3>
       <div class="tka-field">
         <label>Shape</label>
@@ -125,6 +126,9 @@
         <input type="text" data-bind="style.customFrame" placeholder="PNG with a transparent middle">
         <button type="button" data-action="pick-frame" title="Browse"><i class="fas fa-file-import"></i></button>
       </div>
+      <div class="tka-field"><label>Border opacity</label><input type="range" min="0" max="100" step="1" data-bind="style.borderOpacity" data-type="number"></div>
+    </section>
+    <section data-tka-panel="background"><h3>Background Editor</h3>
       <div class="tka-field tka-check">
         <label><input type="checkbox" data-bind="style.bgTransparent"> Transparent background</label>
       </div>
@@ -133,9 +137,21 @@
         <input type="color" data-bind="style.bgColor">
       </div>
     </section>
-
-    <section class="tka-presets">
-      <h3>Border Presets Library <small>(world / GM)</small></h3>
+    <section data-tka-panel="background"><h3>Image / Gradient</h3>
+      <div class="tka-field"><label>Mode</label><select data-bind="style.bgMode"><option value="solid">Solid</option><option value="gradient">Gradient</option><option value="image">Image</option></select></div>
+      <div class="tka-field"><label>Gradient end</label><input type="color" data-bind="style.bgColor2"></div>
+      <div class="tka-field"><label>Image</label><input type="text" data-bind="style.bgImage"><button type="button" data-action="pick-background"><i class="fas fa-file-import"></i></button></div>
+      <div class="tka-field"><label>Zoom</label><input type="range" min="0.25" max="4" step="0.01" data-bind="style.bgZoom" data-type="number"></div><div class="tka-field"><label>Position X</label><input type="range" min="-1" max="1" step="0.01" data-bind="style.bgX" data-type="number"></div><div class="tka-field"><label>Position Y</label><input type="range" min="-1" max="1" step="0.01" data-bind="style.bgY" data-type="number"></div><div class="tka-field"><label>Blur</label><input type="range" min="0" max="30" step="1" data-bind="style.bgBlur" data-type="number"></div>
+    </section>
+    <section data-tka-panel="effects"><h3>Border Effects</h3><div class="tka-field"><label>Outer glow</label><input type="range" min="0" max="30" step="1" data-bind="style.glow" data-type="number"></div><div class="tka-field"><label>Glow color</label><input type="color" data-bind="style.glowColor"></div></section>
+    <section data-tka-panel="layers"><h3>Layer Visibility</h3><p class="tka-description">Fixed compositing order. Pop-out is above the border.</p><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showEffects"> Effects</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showBorder"> Border</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showArt"> Character</label></div><div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.showBackground"> Background</label></div></section>
+    <section class="tka-presets" data-tka-panel="border">
+      <h3>Border Gallery <small>(world / GM)</small></h3>
+      <div class="tka-field"><label>Search</label><input type="text" name="libraryQuery" placeholder="Search borders"></div>
+      <div class="tka-field"><label>Folder</label><select name="libraryFolder"><option value="">All folders</option>{{#each libraryFolders}}<option value="{{this}}">{{this}}</option>{{/each}}</select></div>
+      <div class="tka-field tka-check"><label><input type="checkbox" name="libraryFavorite"> Favorites only</label></div>
+      <div class="tka-gallery">{{#each library}}<div class="tka-gallery-card" data-gallery-id="{{id}}"><button type="button" data-action="gallery-apply" data-id="{{id}}" title="Apply {{name}}">{{#if thumb}}<img src="{{thumb}}" loading="lazy" alt="">{{else}}<span class="tka-ring-thumb" style="border-color:{{style.ringColor}}"></span>{{/if}}<span>{{name}}</span></button><div class="tka-row"><button type="button" data-action="gallery-favorite" data-id="{{id}}" title="Toggle favorite"><i class="{{#if favorite}}fas{{else}}far{{/if}} fa-star"></i></button><button type="button" data-action="gallery-folder" data-id="{{id}}" title="Move to folder"><i class="fas fa-folder"></i></button></div></div>{{/each}}</div>
+      <button type="button" data-action="gallery-import"><i class="fas fa-folder-open"></i> Import border folder</button>
       <p class="tka-description">Presets save the frame, border scale, shape, colors and background. Art, alignment and export options stay untouched.</p>
       <div class="tka-field">
         <label>Preset</label>
@@ -154,12 +170,14 @@
         <label>New name</label>
         <input name="presetName" type="text" maxlength="70" placeholder="e.g. Celestial Gold">
       </div>
+      <div class="tka-field"><label>Folder</label><input type="text" name="presetFolder" maxlength="70" placeholder="Unfiled"></div>
       <div class="tka-row">
         <button type="button" data-action="preset-save"><i class="fas fa-bookmark"></i> Save current border as new preset</button>
       </div>
     </section>
 
-    <section class="tka-backup">
+    <section data-tka-panel="projects"><h3>Saved Workspace Projects</h3>{{#if workspace}}<div class="tka-field"><label>Project</label><select name="projectId"><option value="">Select</option>{{#each projects}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></div><div class="tka-field"><label>Name</label><input type="text" name="projectName" maxlength="70"></div><div class="tka-row"><button type="button" data-action="project-save">Save project</button><button type="button" data-action="project-load">Load</button><button type="button" data-action="project-delete">Delete</button></div>{{else}}<p>Open standalone Workspace to manage projects.</p>{{/if}}</section>
+    <section class="tka-backup" data-tka-panel="projects">
       <h3>Safe Save &amp; Backup</h3>
       <p class="tka-description">Exports use unique filenames instead of overwriting existing PNGs. Backups save this {{#if workspace}}workspace's{{else}}actor's{{/if}} Token Atelier settings as JSON.</p>
       <div class="tka-row">
@@ -169,8 +187,9 @@
       </div>
     </section>
 
-    <section>
+    <section data-tka-panel="export">
       <h3>Export</h3>
+      <div class="tka-field"><label>Format</label><select data-bind="style.format"><option value="png">PNG</option><option value="webp">WebP</option></select></div>
       <div class="tka-field">
         <label>Size</label>
         <select data-bind="style.size" data-type="number">
@@ -189,6 +208,8 @@
       <div class="tka-field tka-check">
         <label><input type="checkbox" data-bind="style.applyPortrait" {{#if workspace}}disabled{{/if}}> Also set as the actor's portrait</label>
       </div>
+      {{#unless workspace}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.updateScene"> Update linked tokens in current scene</label></div>{{#if variantAvailable}}<div class="tka-field tka-check"><label><input type="checkbox" data-bind="style.sendVariant"> Add to Averis Token Variants</label></div><div class="tka-field"><label>Variant folder</label><input type="text" data-bind="style.variantFolder" placeholder="Unfiled"></div>{{/if}}{{/unless}}
+      <div class="tka-row"><button type="button" data-action="bulk-actors">Export selected scene actors</button></div>
       <div class="tka-row">
         <button type="button" class="tka-primary" data-action="export"><i class="fas fa-save"></i> Save selected token</button>
         <button type="button" data-action="export-all"><i class="fas fa-layer-group"></i> Export all arts</button>
